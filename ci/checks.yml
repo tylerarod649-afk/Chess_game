@@ -1,0 +1,49 @@
+name: Chess checks
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run checks
+        id: checks
+        continue-on-error: true
+        run: node ci/check.mjs
+
+      - name: Publish results
+        if: always()
+        run: |
+          mkdir -p test-results
+          {
+            echo "outcome: ${{ steps.checks.outcome }}"
+            echo "commit:  $GITHUB_SHA"
+            echo "run:     $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo "date:    $(date -u '+%Y-%m-%d %H:%M UTC')"
+            echo
+            cat test-results/detail.txt 2>/dev/null || echo "check.mjs produced no detail output"
+          } > test-results/last-run.txt
+
+      - name: Save results in the repo
+        if: always()
+        run: |
+          git config user.name 'chess-ci'
+          git config user.email 'chess-ci@users.noreply.github.com'
+          git add -A test-results
+          git diff --staged --quiet || git commit -m 'ci: record check results [skip ci]'
+          git push || { git pull --rebase --autostash && git push; }
+
+      - name: Mark the run as failed if checks failed
+        if: steps.checks.outcome == 'failure'
+        run: exit 1
