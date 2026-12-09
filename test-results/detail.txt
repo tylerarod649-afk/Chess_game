@@ -1,0 +1,11 @@
+RESULT: ALL CHECKS PASSED
+
+PASS  found chess_game (2).html (165906 chars)
+PASS  1 inline script block(s)
+PASS  syntax OK: inline script #1 (2742 lines)
+PASS  version consistent: v1.3.1
+PASS  bot computes botInCheck before defensive abilities
+PASS  fortify trigger is check-gated
+PASS  mahoraga trigger is check-gated
+PASS  search never offers fortify while in check
+PASS  search never offers reinforcements while in check
