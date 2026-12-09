@@ -1,0 +1,3347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chess.com Clone - AI & Illegal Chess</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #262421;
+            color: #ffffff;
+            margin: 0;
+            user-select: none;
+        }
+
+        /* Responsive Chess Board Grid */
+        .board-container {
+            aspect-ratio: 1 / 1;
+            width: 100%;
+            max-width: 680px;
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            grid-template-rows: repeat(8, 1fr);
+            border-radius: 6px;
+            overflow: hidden;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+            position: relative;
+        }
+
+        .square {
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            overflow: hidden;
+        }
+
+        /* Themes */
+        .theme-green .light-square { background-color: #ebecd0; }
+        .theme-green .dark-square { background-color: #739552; }
+        .theme-green .light-coord { color: #739552; }
+        .theme-green .dark-coord { color: #ebecd0; }
+
+        .theme-wood .light-square { background-color: #e2d6b5; }
+        .theme-wood .dark-square { background-color: #b88b4a; }
+        .theme-wood .light-coord { color: #b88b4a; }
+        .theme-wood .dark-coord { color: #e2d6b5; }
+
+        .theme-blue .light-square { background-color: #dee3e6; }
+        .theme-blue .dark-square { background-color: #8ca2ad; }
+        .theme-blue .light-coord { color: #8ca2ad; }
+        .theme-blue .dark-coord { color: #dee3e6; }
+
+        /* Highlights */
+        .highlight-selected {
+            background-color: rgba(255, 255, 51, 0.52) !important;
+        }
+        .highlight-last-move {
+            background-color: rgba(255, 255, 51, 0.35) !important;
+        }
+        .highlight-check {
+            background-color: rgba(239, 68, 68, 0.78) !important;
+            animation: pulse-red 1.2s infinite;
+        }
+
+        @keyframes pulse-red {
+            0%, 100% { background-color: rgba(239, 68, 68, 0.85); }
+            50% { background-color: rgba(239, 68, 68, 0.45); }
+        }
+
+        /* Move Indicators */
+        .hint-dot {
+            position: absolute;
+            width: 28%;
+            height: 28%;
+            background-color: rgba(0, 0, 0, 0.24);
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 15;
+        }
+
+        .hint-capture {
+            position: absolute;
+            width: 86%;
+            height: 86%;
+            border: 5px solid rgba(0, 0, 0, 0.24);
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 15;
+        }
+
+        /* Enhanced SVG Piece Styling with High Contrast & Smooth Tabletop Rotation */
+        .piece-wrapper {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 12;
+            pointer-events: none;
+        }
+
+        .piece {
+            width: 88%;
+            height: 88%;
+            pointer-events: none;
+            transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+            filter: drop-shadow(0px 4px 4px rgba(0,0,0,0.45));
+        }
+
+        /* Illegal Chess Visual Effects & Animations */
+        .status-badge {
+            position: absolute;
+            top: 2px;
+            right: 2px;
+            font-size: 11px;
+            line-height: 1;
+            z-index: 25;
+            pointer-events: none;
+            filter: drop-shadow(0 1px 2px rgba(0,0,0,0.95));
+        }
+
+        .highlight-ability {
+            background-color: rgba(168, 85, 247, 0.55) !important;
+            box-shadow: inset 0 0 10px rgba(192, 132, 252, 0.95);
+        }
+
+        .highlight-fortified {
+            box-shadow: inset 0 0 0 3px #38bdf8, inset 0 0 14px rgba(56, 189, 248, 0.75) !important;
+        }
+
+        .highlight-disabled {
+            background-color: rgba(107, 114, 128, 0.48) !important;
+        }
+
+        .mahoraga-aura {
+            filter: drop-shadow(0 0 7px #facc15) drop-shadow(0 2px 4px rgba(0,0,0,0.85)) !important;
+        }
+
+        /* Mahoraga Walking Through Malevolent Shrine Cinematic Aura */
+        @keyframes mahoragaShrineGlow {
+            0%, 100% {
+                filter: drop-shadow(0 0 12px #ffffff) drop-shadow(0 0 24px #fde047) drop-shadow(0 0 36px #ef4444) brightness(2.2);
+                transform: scale(1.12);
+            }
+            50% {
+                filter: drop-shadow(0 0 18px #ffffff) drop-shadow(0 0 32px #facc15) drop-shadow(0 0 45px #dc2626) brightness(2.8);
+                transform: scale(1.22);
+            }
+        }
+
+        .mahoraga-shrine-walk {
+            animation: mahoragaShrineGlow 0.25s infinite alternate;
+        }
+
+        /* Dark Shade Hollow Purple Orb */
+        .hollow-purple-orb {
+            position: absolute;
+            z-index: 45;
+            pointer-events: none;
+            background: radial-gradient(circle, #c084fc 0%, #6b21a8 30%, #3b0764 68%, #0d001a 100%);
+            box-shadow: 0 0 28px #581c87, 0 0 55px #3b0764, inset 0 0 18px #a855f7;
+            border-radius: 9999px;
+        }
+
+        @keyframes spinWheel {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        .dharma-wheel-spin {
+            animation: spinWheel 10s linear infinite;
+            transform-origin: 22.5px 22.5px;
+        }
+
+        /* Dismantle Slash Animation */
+        @keyframes dismantleSlash {
+            0% { transform: translate(-50%, -50%) scale(0.2) rotate(var(--rot)); opacity: 1; }
+            50% { transform: translate(-50%, -50%) scale(1.25) rotate(var(--rot)); opacity: 1; }
+            100% { transform: translate(-50%, -50%) scale(1.5) rotate(var(--rot)); opacity: 0; }
+        }
+
+        .dismantle-slash-fx {
+            position: absolute;
+            z-index: 48;
+            pointer-events: none;
+            height: 7px;
+            background: linear-gradient(90deg, transparent, #ffffff 20%, #ffffff 80%, transparent);
+            box-shadow: 0 0 6px #ef4444, 0 0 14px #dc2626, 0 0 26px #991b1b;
+            border-radius: 9999px;
+            animation: dismantleSlash 0.5s ease-out forwards;
+        }
+
+        .mahoraga-slash-fx {
+            position: absolute;
+            z-index: 48;
+            pointer-events: none;
+            height: 5px;
+            background: linear-gradient(90deg, transparent, #ffffff 20%, #ffffff 80%, transparent);
+            box-shadow: 0 0 15px #000000, 0 0 30px #000000, 0 0 45px #000000;
+            border-radius: 9999px;
+            animation: dismantleSlash 0.4s ease-out forwards;
+        }
+
+        .cut-flash {
+            position: absolute;
+            inset: 0;
+            background: rgba(255, 255, 255, 0.22);
+            z-index: 47;
+            pointer-events: none;
+        }
+
+        .domain-dot {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            width: 6px;
+            height: 6px;
+            margin: -3px 0 0 -3px;
+            border-radius: 9999px;
+            background: rgba(255, 255, 255, 0.13);
+            z-index: 9;
+            pointer-events: none;
+        }
+
+        .domain-affected-square {
+ box-shadow: inset 0 0 0 1px rgba(220, 38, 38, 0.12) !important;
+        }
+
+        .cinematic-overlay {
+            position: fixed;
+            inset: 0;
+            background-color: black;
+            z-index: 100;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.7s ease-in-out;
+        }
+        .cinematic-overlay.active {
+            opacity: 1;
+            pointer-events: all;
+        }
+
+        .domain-text {
+            color: white;
+            font-size: 1.8rem;
+            font-weight: 800;
+            text-shadow: 0 2px 4px black, 0 0 20px red, 0 0 40px darkred;
+            opacity: 0;
+            transform: scale(0.9);
+            transition: opacity 0.5s, transform 0.5s;
+            text-align: center;
+            letter-spacing: 2px;
+        }
+        .domain-text.show {
+            opacity: 1;
+            transform: scale(1);
+        }
+
+        .mahoraga-text {
+            color: white;
+            font-size: 2.2rem;
+            font-weight: 900;
+            -webkit-text-stroke: 2px black;
+            text-shadow: 0 0 25px #facc15, 0 0 50px #ca8a04, 0 4px 10px rgba(0,0,0,0.8);
+            opacity: 0;
+            transform: scale(0.9);
+            transition: opacity 0.5s, transform 0.5s;
+            text-align: center;
+            letter-spacing: 2px;
+            padding: 0 1rem;
+        }
+        .mahoraga-text.show {
+            opacity: 1;
+            transform: scale(1);
+        }
+
+.domain-shrine {
+            position: absolute;
+            z-index: 10;
+            pointer-events: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .shrine-sprite {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            width: 19.23%;
+            height: 19.23%;
+            transform: translate(-50%, -50%);
+            opacity: 0.45;
+            pointer-events: none;
+        }
+
+        /* Coordinates */
+        .coord-file {
+            position: absolute;
+            bottom: 2px;
+            right: 4px;
+            font-size: 11px;
+            font-weight: 700;
+            pointer-events: none;
+            z-index: 6;
+        }
+
+        .coord-rank {
+            position: absolute;
+            top: 2px;
+            left: 4px;
+            font-size: 11px;
+            font-weight: 700;
+            pointer-events: none;
+            z-index: 6;
+        }
+
+        /* Custom Scrollbar */
+        .custom-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: #1e1d1b;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #403d39;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body class="bg-[#302e2b] text-white flex flex-col min-h-screen">
+
+    <!-- Cinematic Overlay for Domain Expansion -->
+    <div id="cinematic-overlay" class="cinematic-overlay">
+        <div id="cinematic-text" class="domain-text">Domain Expansion:<br/><span class="text-red-600 text-5xl mt-3 block font-black">Malevolent Shrine</span></div>
+    </div>
+
+    <!-- Top Navigation Bar -->
+    <header class="bg-[#262421] border-b border-[#3c3a37] px-6 py-3 flex items-center justify-between shadow-md">
+        <div class="flex items-center gap-3">
+            <div class="bg-[#81b64c] text-white p-2 rounded-lg font-black text-xl tracking-wider shadow">♟ CHESS</div>
+            <span class="text-xs bg-[#312e2b] px-2.5 py-1 rounded text-gray-300 font-semibold border border-[#403d39]">Pass & Play + AI + Illegal</span>
+            <span id="patch-version" class="text-[10px] font-mono text-gray-500 border border-[#3c3a37] rounded px-1.5 py-0.5" title="Patch notes">v1.3.1</span>
+        </div>
+
+        <!-- Controls Header -->
+        <div class="flex items-center gap-3 text-sm">
+            <button onclick="toggleSound()" id="sound-btn" class="bg-[#312e2b] hover:bg-[#403d39] px-3 py-1.5 rounded text-xs border border-[#403d39] transition">
+                🔊 Sound: On
+            </button>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="flex-1 flex flex-col items-center w-full max-w-[1400px] mx-auto p-4 lg:p-6">
+
+        <!-- 1. Match Setup View -->
+        <div id="setup-view" class="w-full max-w-lg bg-[#262421] p-6 sm:p-8 rounded-xl shadow-2xl border border-[#3c3a37] flex flex-col gap-6 mt-4 sm:mt-10">
+            <h1 class="text-3xl font-black text-center text-white mb-2">Match Setup</h1>
+
+            <!-- Mode -->
+            <div class="space-y-2">
+                <label class="text-xs text-gray-400 font-bold uppercase tracking-wider">Game Mode</label>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <button id="mode-bot-btn" onclick="setGameMode('bot')" class="py-3 px-2 text-sm font-bold rounded bg-[#81b64c] text-white transition ring-2 ring-white">🤖 vs Bot</button>
+                    <button id="mode-pvp-btn" onclick="setGameMode('pvp')" class="py-3 px-2 text-sm font-bold rounded bg-[#312e2b] text-gray-300 hover:bg-[#403d39] transition">👥 Pass & Play</button>
+                    <button id="mode-illegal-btn" onclick="setGameMode('illegal')" class="py-3 px-2 text-sm font-bold rounded bg-[#312e2b] text-purple-300 hover:bg-[#403d39] border border-purple-500/30 transition">⚡ Illegal</button>
+                </div>
+            </div>
+
+            <!-- Illegal Sub-Opponent -->
+            <div id="setup-illegal-opponent" class="hidden space-y-2 p-3 bg-[#19171a] rounded border border-purple-500/30">
+                <label class="text-xs text-purple-400 font-bold uppercase tracking-wider">⚡ Illegal Opponent</label>
+                <div class="grid grid-cols-2 gap-2">
+                    <button id="illegal-vs-pvp" onclick="setIllegalOpponent('pvp')" class="py-2 rounded bg-purple-600 text-white font-bold text-sm transition">Pass & Play</button>
+                    <button id="illegal-vs-bot" onclick="setIllegalOpponent('bot')" class="py-2 rounded bg-[#312e2b] text-gray-300 hover:bg-[#403d39] font-bold text-sm transition">vs Bot</button>
+                </div>
+            </div>
+
+            <!-- Bot Config -->
+            <div id="setup-bot-config" class="space-y-4 p-4 bg-[#1e1d1b] rounded border border-[#312e2b]">
+                <div class="space-y-2">
+                    <label class="text-xs text-gray-400 font-bold uppercase tracking-wider">Select Bot</label>
+                    <select id="bot-select" onchange="changeBotDifficulty(this.value)" class="w-full bg-[#312e2b] border border-[#403d39] rounded px-3 py-2.5 text-sm font-medium text-white focus:outline-none focus:ring-1 focus:ring-[#81b64c]">
+                        <option value="easy">Martin (600) - Beginner</option>
+                        <option value="medium">Elani (1200) - Intermediate</option>
+                        <option value="hard" selected>Sven (1800) - Advanced</option>
+                        <option value="master">Stockfish Bot (2200) - Master</option>
+                    </select>
+                </div>
+                <div class="space-y-2">
+                    <label class="text-xs text-gray-400 font-bold uppercase tracking-wider">Play As</label>
+                    <div class="grid grid-cols-2 gap-2">
+                        <button onclick="setPlayerColor('w')" id="color-w-btn" class="py-2 rounded bg-[#81b64c] text-white font-bold transition">White</button>
+                        <button onclick="setPlayerColor('b')" id="color-b-btn" class="py-2 rounded bg-[#312e2b] text-gray-300 hover:bg-[#403d39] font-bold transition">Black</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Cosmetics -->
+            <div class="grid grid-cols-2 gap-4">
+                <div class="space-y-2">
+                    <label class="text-xs text-gray-400 font-bold uppercase tracking-wider">Theme</label>
+                    <select id="theme-select" onchange="changeTheme(this.value)" class="w-full bg-[#312e2b] border border-[#403d39] rounded px-3 py-2.5 text-sm text-white focus:outline-none focus:ring-1 focus:ring-gray-500">
+                        <option value="theme-green">Chess.com Green</option>
+                        <option value="theme-wood">Classic Wood</option>
+                        <option value="theme-blue">Tournament Blue</option>
+                    </select>
+                </div>
+                <div class="space-y-2">
+                    <label class="text-xs text-gray-400 font-bold uppercase tracking-wider">Auto-Flip Pieces</label>
+                    <button id="auto-flip-btn" onclick="toggleAutoFlipPieces()" class="w-full py-2.5 rounded text-sm font-bold bg-[#312e2b] text-gray-300 border border-[#403d39] transition hover:bg-[#403d39]">
+                        OFF
+                    </button>
+                </div>
+            </div>
+
+            <button onclick="startGame()" class="mt-2 w-full bg-[#81b64c] hover:bg-[#8cc652] text-white font-black py-4 rounded-xl shadow-[0_4px_15px_rgba(129,182,76,0.3)] text-xl transition transform hover:scale-[1.02]">
+                START GAME
+            </button>
+        </div>
+
+        <!-- 2. Game View -->
+        <div id="game-view" class="hidden w-full flex-col items-center justify-center gap-5">
+
+            <!-- Top Section: Board & Abilities -->
+            <div class="flex flex-col lg:flex-row items-center justify-center gap-5 w-full">
+
+                <!-- Chessboard Container -->
+                <div class="flex flex-col w-full max-w-[680px] flex-1 min-w-[280px]">
+
+                    <!-- Top Player Profile -->
+                    <div id="top-player-bar" class="flex items-center justify-between mb-2 bg-[#1e1d1b] p-2.5 rounded-t-lg border border-[#312e2b] shadow-md">
+                        <div class="flex items-center gap-3">
+                            <div id="top-avatar" class="w-11 h-11 rounded bg-[#312e2b] flex items-center justify-center text-2xl border border-[#403d39]">🤖</div>
+                            <div>
+                                <div class="flex items-center gap-2">
+                                    <span id="top-player-name" class="font-bold text-base text-gray-100">Sven</span>
+                                    <span id="top-player-rating" class="text-xs text-gray-400 bg-[#312e2b] px-1.5 py-0.5 rounded">(1800)</span>
+                                </div>
+                                <div id="bot-status-indicator" class="text-xs text-[#81b64c] font-semibold h-4">Ready</div>
+                            </div>
+                        </div>
+                        <!-- Captured pieces display -->
+                        <div class="flex items-center gap-1">
+                            <div id="top-captured" class="flex gap-0.5 text-xl"></div>
+                            <span id="top-advantage" class="text-sm font-bold text-gray-400 ml-2"></span>
+                        </div>
+                    </div>
+
+                    <!-- Board -->
+                    <div class="board-container theme-green shadow-[0_15px_40px_rgba(0,0,0,0.8)]" id="board">
+                        <!-- Queen Ability Selection Modal (Illegal Chess) -->
+                        <div id="queen-ability-modal" class="hidden absolute inset-0 bg-black/85 z-50 flex flex-col items-center justify-center p-4 backdrop-blur-sm">
+                            <div id="queen-ability-card" class="bg-[#262421] p-6 rounded-xl border border-purple-500/60 shadow-2xl max-w-md w-full text-center transition-transform duration-300">
+                                <div class="text-xs font-extrabold uppercase tracking-widest text-purple-400 mb-1">⚡ Illegal Chess Setup</div>
+                                <h3 id="queen-modal-title" class="text-xl font-bold text-white mb-1">Choose White Queen's Ultimate</h3>
+                                <p class="text-sm text-gray-400 mb-5">One-time use per match. Choose wisely!</p>
+                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-left">
+                                    <button onclick="selectQueenAbility('hollow')" class="p-3 rounded-lg bg-[#1e1d1b] hover:bg-purple-950/50 border border-purple-500/50 hover:border-purple-400 transition group">
+                                        <div class="flex items-center gap-2 font-bold text-purple-300 text-sm mb-1">
+                                            <span>🟣 Hollow Purple</span>
+                                        </div>
+                                        <p class="text-[11px] text-gray-300 leading-relaxed">
+                                            Fire a dark purple orb that obliterates everything in its path (even Mahoraga).
+                                        </p>
+                                    </button>
+                                    <button onclick="selectQueenAbility('mahoraga')" class="p-3 rounded-lg bg-[#1e1d1b] hover:bg-amber-950/40 border border-amber-500/50 hover:border-amber-400 transition group">
+                                        <div class="flex items-center gap-2 font-bold text-amber-300 text-sm mb-1">
+                                            <span>☸️ Mahoraga</span>
+                                        </div>
+                                        <p class="text-[11px] text-gray-300 leading-relaxed">
+                                            Transform into the Divine General. Adapts to enemy threats and executes attackers.
+                                        </p>
+                                    </button>
+                                    <button onclick="selectQueenAbility('shrine')" class="p-3 rounded-lg bg-[#1e1d1b] hover:bg-red-950/40 border border-red-500/50 hover:border-red-400 transition group">
+                                        <div class="flex items-center gap-2 font-bold text-red-300 text-sm mb-1">
+                                            <span>⛩️ Malevolent Shrine</span>
+                                        </div>
+                                        <p class="text-[11px] text-gray-300 leading-relaxed">
+                                            Domain Expansion. Dismantle any piece in a 5x5 zone as a free action (3 turns).
+                                        </p>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Promotion Choice Modal Overlay -->
+                        <div id="promotion-modal" class="hidden absolute inset-0 bg-black/75 z-50 flex flex-col items-center justify-center backdrop-blur-xs">
+                            <div id="promotion-card" class="flex flex-col items-center transition-transform duration-300">
+                                <p class="text-xl font-bold mb-4 text-white">Promote Pawn To:</p>
+                                <div class="flex gap-4 bg-[#262421] p-5 rounded-xl border border-[#403d39] shadow-2xl" id="promotion-options">
+                                    <!-- Options injected by JS -->
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Game Over Modal Overlay -->
+                        <div id="game-over-modal" class="hidden absolute inset-0 bg-black/80 z-50 flex flex-col items-center justify-center backdrop-blur-sm">
+                            <div class="bg-[#262421] p-8 rounded-xl text-center border border-[#403d39] shadow-2xl max-w-sm w-full mx-4">
+                                <div id="game-over-icon" class="text-6xl mb-3">🏆</div>
+                                <h2 id="game-over-title" class="text-3xl font-bold mb-2 text-white">White Wins!</h2>
+                                <p id="game-over-message" class="text-base text-gray-300 mb-8">by Checkmate</p>
+                                <div class="flex gap-3">
+                                    <button onclick="document.getElementById('game-over-modal').classList.add('hidden')" class="flex-1 bg-[#312e2b] hover:bg-[#403d39] text-gray-200 font-bold py-3 rounded-lg border border-[#403d39] shadow transition text-sm">
+                                        View Board
+                                    </button>
+                                    <button onclick="showSetup()" class="flex-1 bg-[#81b64c] hover:bg-[#8cc652] text-white font-bold py-3 rounded-lg shadow transition text-sm">
+                                        New Game
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Bottom Player Profile -->
+                    <div id="bottom-player-bar" class="flex items-center justify-between mt-2 bg-[#1e1d1b] p-2.5 rounded-b-lg border border-[#312e2b] shadow-md">
+                        <div class="flex items-center gap-3">
+                            <div id="bottom-avatar" class="w-11 h-11 rounded bg-[#312e2b] flex items-center justify-center text-2xl border border-[#403d39]">👤</div>
+                            <div>
+                                <div class="flex items-center gap-2">
+                                    <span id="bottom-player-name" class="font-bold text-base text-gray-100">You</span>
+                                    <span id="bottom-player-rating" class="text-xs text-gray-400 bg-[#312e2b] px-1.5 py-0.5 rounded">(1500)</span>
+                                </div>
+                                <div id="bottom-status-text" class="text-xs text-gray-400">Your Turn</div>
+                            </div>
+                        </div>
+                        <!-- Captured pieces display -->
+                        <div class="flex items-center gap-1">
+                            <div id="bottom-captured" class="flex gap-0.5 text-xl"></div>
+                            <span id="bottom-advantage" class="text-sm font-bold text-gray-400 ml-2"></span>
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- Illegal Chess Piece Ability Bar (To the right of the board, vertically centered) -->
+                <div id="ability-panel" class="hidden w-full lg:w-[290px] shrink-0 bg-[#19171a] p-5 rounded-xl border border-purple-500/40 shadow-2xl space-y-4 self-center">
+                    <div class="flex items-center justify-between border-b border-[#3c3a37] pb-2">
+                        <span id="ability-piece-title" class="text-sm font-black uppercase tracking-wider text-purple-300">Standby</span>
+                        <span id="ability-cooldown-badge" class="text-xs font-bold px-2.5 py-1 rounded bg-[#262421] text-gray-300 shadow">Select Piece</span>
+                    </div>
+                    <div id="ability-hint-text" class="text-xs text-gray-300 leading-relaxed font-medium min-h-[2.25rem]">Select one of your pieces on the board to view and activate its abilities.</div>
+                    <div id="ability-buttons" class="flex flex-col gap-2.5">
+                        <!-- Dynamic Ability Buttons -->
+                    </div>
+                </div>
+
+            </div> <!-- End Top Section -->
+
+            <!-- Bottom Section: Transcript & Game Controls -->
+            <div class="w-full max-w-[980px] shrink-0 bg-[#262421] rounded-xl shadow-2xl flex flex-col h-[260px] border border-[#3c3a37] overflow-hidden">
+
+                <!-- Game Status Header -->
+                <div class="bg-[#1e1d1b] px-4 py-3 text-center border-b border-[#312e2b]">
+                    <div id="status-text" class="text-lg font-black tracking-wide text-gray-200">White to move</div>
+                </div>
+
+                <!-- Move History -->
+                <div class="flex-1 overflow-y-auto custom-scroll p-0 bg-[#1e1d1b]" id="move-history-container">
+                    <table class="w-full text-left text-sm text-gray-300">
+                        <thead class="text-gray-500 border-b border-[#312e2b] bg-[#262421] sticky top-0 z-10 shadow-sm">
+                            <tr>
+                                <th class="py-2 pl-4 w-16">#</th>
+                                <th class="py-2">White</th>
+                                <th class="py-2">Black</th>
+                            </tr>
+                        </thead>
+                        <tbody id="move-history-body" class="divide-y divide-[#262421]">
+                            <!-- Populated by JS -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="p-3 bg-[#262421] border-t border-[#312e2b] flex justify-center gap-3">
+                    <button onclick="showSetup()" class="flex-1 max-w-[200px] bg-red-900/60 hover:bg-red-800 text-red-200 font-bold py-2.5 px-3 rounded-lg text-sm transition border border-red-900 shadow">
+                        Quit Game
+                    </button>
+                    <button onclick="undoMove()" class="flex-1 max-w-[200px] bg-[#312e2b] hover:bg-[#403d39] text-gray-200 font-bold py-2.5 px-5 rounded-lg text-sm border border-[#403d39] transition shadow">
+                        ↩ Undo
+                    </button>
+                    <button onclick="flipBoard()" class="flex-1 max-w-[200px] bg-[#312e2b] hover:bg-[#403d39] text-gray-200 font-bold py-2.5 px-4 rounded-lg text-sm border border-[#403d39] transition shadow">
+                        🔄 Flip
+                    </button>
+                </div>
+
+            </div>
+
+        </div>
+
+    </main>
+
+    <script>
+        /**
+         * Complete Chess Engine, Bot AI, Illegal Chess Abilities, and Sound System
+         */
+
+        // High-Contrast SVG Vector Piece Representations
+        const PIECE_SVGS = {
+            w: {
+                p: `<svg class="piece" viewBox="0 0 45 45"><path d="M 22.5,9 C 20,9 18,11 18,13.5 C 18,15 19,16 20,16.8 C 17.5,18 16.5,20 16.5,23 C 16.5,25 18,26.5 19,27 C 16,29 13,32 13,36 L 32,36 C 32,32 29,29 26,27 C 27,26.5 28.5,25 28.5,23 C 28.5,20 27.5,18 25,16.8 C 26,16 27,15 27,13.5 C 27,11 25,9 22.5,9 z" fill="#FFFFFF" stroke="#000000" stroke-width="1.8" stroke-linecap="round"/></svg>`,
+                r: `<svg class="piece" viewBox="0 0 45 45"><path d="M 9,39 L 36,39 L 36,36 L 9,36 L 9,39 z M 12,36 L 12,25 L 33,25 L 33,36 L 12,36 z M 11,25 L 11,16 L 15,16 L 15,19 L 20,19 L 20,16 L 25,16 L 25,19 L 30,19 L 30,16 L 34,16 L 34,25 L 11,25 z M 9,16 L 36,16 L 36,10 L 31,10 L 31,13 L 26,13 L 26,10 L 19,10 L 19,13 L 14,13 L 14,10 L 9,10 L 9,16 z" fill="#FFFFFF" stroke="#000000" stroke-width="1.8" stroke-linecap="round"/></svg>`,
+                n: `<svg class="piece" viewBox="0 0 45 45"><path d="M 11,40 L 34,40 L 34,36 L 11,36 Z M 13,36 L 32,36 C 32,32 29,29 27,27 C 29,20 28,14 24,10 L 22,7 L 20,11 C 17,11 14,14 12,17 L 11,19 L 15,21 C 17,20 20,20 20,23 C 15,26 14,31 13,36 Z" fill="#FFFFFF" stroke="#000000" stroke-width="1.8" stroke-linejoin="round"/></svg>`,
+                b: `<svg class="piece" viewBox="0 0 45 45"><path d="M 9,36 L 36,36 L 36,32 L 9,32 L 9,36 z M 15,32 C 15,25 22.5,25 22.5,16 C 20,16 18,13.5 18,11 C 18,8.5 20,7 22.5,7 C 25,7 27,8.5 27,11 C 27,13.5 25,16 22.5,16 C 22.5,25 30,25 30,32 L 15,32 z" fill="#FFFFFF" stroke="#000000" stroke-width="1.8" stroke-linecap="round"/><circle cx="22.5" cy="11" r="1.5" fill="#000000"/></svg>`,
+                q: `<svg class="piece" viewBox="0 0 45 45"><path d="M 9,26 L 11.5,12 L 17.5,21 L 22.5,10 L 27.5,21 L 33.5,12 L 36,26 L 9,26 z M 9,28 L 36,28 L 36,36 L 9,36 L 9,28 z" fill="#FFFFFF" stroke="#000000" stroke-width="1.8" stroke-linecap="round"/><circle cx="11.5" cy="11" r="2" fill="#FFFFFF" stroke="#000"/><circle cx="22.5" cy="9" r="2" fill="#FFFFFF" stroke="#000"/><circle cx="33.5" cy="11" r="2" fill="#FFFFFF" stroke="#000"/></svg>`,
+                k: `<svg class="piece" viewBox="0 0 45 45"><path d="M 22.5,11.5 L 22.5,6 M 20,8.5 L 25,8.5 M 11.5,37 L 33.5,37 M 11.5,33 L 33.5,33 M 13,29 C 13,22 17,17 22.5,17 C 28,17 32,22 32,29 L 13,29 z" fill="#FFFFFF" stroke="#000000" stroke-width="1.8" stroke-linecap="round"/></svg>`,
+                mahoraga: `<svg class="piece mahoraga-aura" viewBox="0 0 45 45"><g class="dharma-wheel-spin"><circle cx="22.5" cy="22.5" r="14" fill="none" stroke="#facc15" stroke-width="3"/><line x1="22.5" y1="5.5" x2="22.5" y2="39.5" stroke="#facc15" stroke-width="2.5"/><line x1="5.5" y1="22.5" x2="39.5" y2="22.5" stroke="#facc15" stroke-width="2.5"/><line x1="10.5" y1="10.5" x2="34.5" y2="34.5" stroke="#facc15" stroke-width="2.5"/><line x1="34.5" y1="10.5" x2="10.5" y2="34.5" stroke="#facc15" stroke-width="2.5"/><circle cx="22.5" cy="22.5" r="5" fill="#facc15"/></g></svg>`
+            },
+            b: {
+                p: `<svg class="piece" viewBox="0 0 45 45"><path d="M 22.5,9 C 20,9 18,11 18,13.5 C 18,15 19,16 20,16.8 C 17.5,18 16.5,20 16.5,23 C 16.5,25 18,26.5 19,27 C 16,29 13,32 13,36 L 32,36 C 32,32 29,29 26,27 C 27,26.5 28.5,25 28.5,23 C 28.5,20 27.5,18 25,16.8 C 26,16 27,15 27,13.5 C 27,11 25,9 22.5,9 z" fill="#1e1d1b" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/></svg>`,
+                r: `<svg class="piece" viewBox="0 0 45 45"><path d="M 9,39 L 36,39 L 36,36 L 9,36 L 9,39 z M 12,36 L 12,25 L 33,25 L 33,36 L 12,36 z M 11,25 L 11,16 L 15,16 L 15,19 L 20,19 L 20,16 L 25,16 L 25,19 L 30,19 L 30,16 L 34,16 L 34,25 L 11,25 z M 9,16 L 36,16 L 36,10 L 31,10 L 31,13 L 26,13 L 26,10 L 19,10 L 19,13 L 14,13 L 14,10 L 9,10 L 9,16 z" fill="#1e1d1b" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/></svg>`,
+                n: `<svg class="piece" viewBox="0 0 45 45"><path d="M 11,40 L 34,40 L 34,36 L 11,36 Z M 13,36 L 32,36 C 32,32 29,29 27,27 C 29,20 28,14 24,10 L 22,7 L 20,11 C 17,11 14,14 12,17 L 11,19 L 15,21 C 17,20 20,20 20,23 C 15,26 14,31 13,36 Z" fill="#1e1d1b" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"/></svg>`,
+                b: `<svg class="piece" viewBox="0 0 45 45"><path d="M 9,36 L 36,36 L 36,32 L 9,32 L 9,36 z M 15,32 C 15,25 22.5,25 22.5,16 C 20,16 18,13.5 18,11 C 18,8.5 20,7 22.5,7 C 25,7 27,8.5 27,11 C 27,13.5 25,16 22.5,16 C 22.5,25 30,25 30,32 L 15,32 z" fill="#1e1d1b" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/><circle cx="22.5" cy="11" r="1.5" fill="#ffffff"/></svg>`,
+                q: `<svg class="piece" viewBox="0 0 45 45"><path d="M 9,26 L 11.5,12 L 17.5,21 L 22.5,10 L 27.5,21 L 33.5,12 L 36,26 L 9,26 z M 9,28 L 36,28 L 36,36 L 9,36 L 9,28 z" fill="#1e1d1b" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/><circle cx="11.5" cy="11" r="2" fill="#1e1d1b" stroke="#fff"/><circle cx="22.5" cy="9" r="2" fill="#1e1d1b" stroke="#fff"/><circle cx="33.5" cy="11" r="2" fill="#1e1d1b" stroke="#fff"/></svg>`,
+                k: `<svg class="piece" viewBox="0 0 45 45"><path d="M 22.5,11.5 L 22.5,6 M 20,8.5 L 25,8.5 M 11.5,37 L 33.5,37 M 11.5,33 L 33.5,33 M 13,29 C 13,22 17,17 22.5,17 C 28,17 32,22 32,29 L 13,29 z" fill="#1e1d1b" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/></svg>`,
+                mahoraga: `<svg class="piece mahoraga-aura" viewBox="0 0 45 45"><g class="dharma-wheel-spin"><circle cx="22.5" cy="22.5" r="14" fill="none" stroke="#facc15" stroke-width="3"/><line x1="22.5" y1="5.5" x2="22.5" y2="39.5" stroke="#facc15" stroke-width="2.5"/><line x1="5.5" y1="22.5" x2="39.5" y2="22.5" stroke="#facc15" stroke-width="2.5"/><line x1="10.5" y1="10.5" x2="34.5" y2="34.5" stroke="#facc15" stroke-width="2.5"/><line x1="34.5" y1="10.5" x2="10.5" y2="34.5" stroke="#facc15" stroke-width="2.5"/><circle cx="22.5" cy="22.5" r="5" fill="#facc15"/></g></svg>`
+            }
+        };
+
+        const SHRINE_SVG = `<svg class="shrine-sprite" viewBox="0 0 45 45"><path d="M 6,15 Q 22.5,8 39,15 L 36,19 Q 22.5,14 9,19 Z M 10,19 L 35,19 L 35,22 L 10,22 Z M 13,22 L 17,22 L 17,37 L 13,37 Z M 28,22 L 32,22 L 32,37 L 28,37 Z M 17,25 L 28,25 L 28,28 L 17,28 Z M 9,37 L 36,37 L 36,40 L 9,40 Z" fill="#1e1d1b" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round"/></svg>`;
+
+        const CAPTURED_UNICODE = {
+            w: { p: '♙', n: '♘', b: '♗', r: '♖', q: '♕', k: '♔' },
+            b: { p: '♟', n: '♞', b: '♝', r: '♜', q: '♛', k: '♚' }
+        };
+
+        const PIECE_VALUES = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+        const AI_PIECE_VALUES = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
+        const FILES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+
+        // Piece-Square Tables (from White's perspective, row 0 = rank 8)
+        const PST = {
+            p: [
+                [0,  0,  0,  0,  0,  0,  0,  0],
+                [50, 50, 50, 50, 50, 50, 50, 50],
+                [10, 10, 20, 30, 30, 20, 10, 10],
+                [5,  5, 10, 25, 25, 10,  5,  5],
+                [0,  0,  0, 20, 20,  0,  0,  0],
+                [5, -5,-10,  0,  0,-10, -5,  5],
+                [5, 10, 10,-20,-20, 10, 10,  5],
+                [0,  0,  0,  0,  0,  0,  0,  0]
+            ],
+            n: [
+                [-50,-40,-30,-30,-30,-30,-40,-50],
+                [-40,-20,  0,  0,  0,  0,-20,-40],
+                [-30,  0, 10, 15, 15, 10,  0,-30],
+                [-30,  5, 15, 20, 20, 15,  5,-30],
+                [-30,  0, 15, 20, 20, 15,  0,-30],
+                [-30,  5, 10, 15, 15, 10,  5,-30],
+                [-40,-20,  0,  5,  5,  0,-20,-40],
+                [-50,-40,-30,-30,-30,-30,-40,-50]
+            ],
+            b: [
+                [-20,-10,-10,-10,-10,-10,-10,-20],
+                [-10,  0,  0,  0,  0,  0,  0,-10],
+                [-10,  0,  5, 10, 10,  5,  0,-10],
+                [-10,  5,  5, 10, 10,  5,  5,-10],
+                [-10,  0, 10, 10, 10, 10,  0,-10],
+                [-10, 10, 10, 10, 10, 10, 10,-10],
+                [-10,  5,  0,  0,  0,  0,  5,-10],
+                [-20,-10,-10,-10,-10,-10,-10,-20]
+            ],
+            r: [
+                [0,  0,  0,  0,  0,  0,  0,  0],
+                [5, 10, 10, 10, 10, 10, 10,  5],
+                [-5,  0,  0,  0,  0,  0,  0, -5],
+                [-5,  0,  0,  0,  0,  0,  0, -5],
+                [-5,  0,  0,  0,  0,  0,  0, -5],
+                [-5,  0,  0,  0,  0,  0,  0, -5],
+                [-5,  0,  0,  0,  0,  0,  0, -5],
+                [0,  0,  0,  5,  5,  0,  0,  0]
+            ],
+            q: [
+                [-20,-10,-10, -5, -5,-10,-10,-20],
+                [-10,  0,  0,  0,  0,  0,  0,-10],
+                [-10,  0,  5,  5,  5,  5,  0,-10],
+                [ -5,  0,  5,  5,  5,  5,  0, -5],
+                [  0,  0,  5,  5,  5,  5,  0, -5],
+                [-10,  5,  5,  5,  5,  5,  0,-10],
+                [-10,  0,  5,  0,  0,  0,  0,-10],
+                [-20,-10,-10, -5, -5,-10,-10,-20]
+            ],
+            k: [
+                [-30,-40,-40,-50,-50,-40,-40,-30],
+                [-30,-40,-40,-50,-50,-40,-40,-30],
+                [-30,-40,-40,-50,-50,-40,-40,-30],
+                [-30,-40,-40,-50,-50,-40,-40,-30],
+                [-20,-30,-30,-40,-40,-30,-30,-20],
+                [-10,-20,-20,-20,-20,-20,-20,-10],
+                [ 20, 20,  0,  0,  0,  0, 20, 20],
+                [ 20, 30, 10,  0,  0, 10, 30, 20]
+            ]
+        };
+
+        // Bot Profiles Metadata
+        const BOTS = {
+            easy: { name: 'Martin', rating: 600, avatar: '👨‍🦱', delay: 350 },
+            medium: { name: 'Elani', rating: 1200, avatar: '👩', delay: 450 },
+            hard: { name: 'Sven', rating: 1800, avatar: '🧔', delay: 550 },
+            master: { name: 'Stockfish Bot', rating: 2200, avatar: '🤖', delay: 650 },
+            gojo: { name: 'Satoru Gojo', rating: 3000, avatar: '♾️', delay: 650, desc: 'Limitless' },
+            sukuna: { name: 'Ryomen Sukuna', rating: 3000, avatar: '👹', delay: 650, desc: 'King of Curses' },
+            levy: { name: 'Levy Rozman', rating: '∞', avatar: '🎙️', delay: 700, desc: 'Grandmaster Hunter', allAbilities: true }
+        };
+
+        // Synthesized Web Audio Sound Effects
+        let soundEnabled = true;
+        let audioCtx = null;
+
+        function playSound(type) {
+            if (!soundEnabled) return;
+            try {
+                if (!audioCtx) {
+                    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                    if (AudioContextClass) audioCtx = new AudioContextClass();
+                }
+                if (!audioCtx) return;
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                const now = audioCtx.currentTime;
+
+                if (type === 'move') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(320, now);
+                    osc.frequency.exponentialRampToValueAtTime(140, now + 0.08);
+                    gain.gain.setValueAtTime(0.3, now);
+                    gain.gain.linearRampToValueAtTime(0.01, now + 0.08);
+                    osc.start(now);
+                    osc.stop(now + 0.08);
+                } else if (type === 'capture') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(600, now);
+                    osc.frequency.exponentialRampToValueAtTime(180, now + 0.12);
+                    gain.gain.setValueAtTime(0.4, now);
+                    gain.gain.linearRampToValueAtTime(0.01, now + 0.12);
+                    osc.start(now);
+                    osc.stop(now + 0.12);
+                } else if (type === 'check') {
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(520, now);
+                    osc.frequency.setValueAtTime(780, now + 0.08);
+                    gain.gain.setValueAtTime(0.2, now);
+                    gain.gain.linearRampToValueAtTime(0.01, now + 0.2);
+                    osc.start(now);
+                    osc.stop(now + 0.2);
+                } else if (type === 'gameover') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(400, now);
+                    osc.frequency.linearRampToValueAtTime(200, now + 0.3);
+                    gain.gain.setValueAtTime(0.3, now);
+                    gain.gain.linearRampToValueAtTime(0.01, now + 0.3);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                }
+            } catch (e) {
+                // Ignore audio errors if blocked by browser autoplay policy
+            }
+        }
+
+        function toggleSound() {
+            soundEnabled = !soundEnabled;
+            document.getElementById('sound-btn').innerText = soundEnabled ? '🔊 Sound: On' : '🔇 Sound: Off';
+        }
+
+        // --- Build Info ---
+        const GAME_VERSION = 'v1.3.1';
+        const GAME_VERSION_NOTES = 'v1.3.1 - abilities can no longer be used as an illegal answer to check (no more Fortify / Mahoraga / ultimate instead of moving out of check). v1.3.0 - material-safety bot ranking, ability-aware search, Levy Rozman (all 3 queen ultimates), Gojo & Sukuna at 3000';
+
+        // --- Game State Variables ---
+        let board = [];
+        let turn = 'w';
+        let gameMode = 'bot'; // 'bot', 'pvp', or 'illegal'
+        let illegalSubOpponent = 'pvp'; // 'pvp' or 'bot'
+        let autoFlipPieces = false;
+        let botDifficulty = 'hard';
+        let userColor = 'w';
+        let isFlipped = false;
+        let isThinking = false;
+        let gameOver = false;
+
+        // Illegal Chess State
+        let nextPieceUid = 1;
+        let queenAbilityChoice = { w: null, b: null }; // 'hollow', 'mahoraga', or 'shrine'
+        let queenAbilityUsed = { w: false, b: false };
+        let queenAbilityUsedByType = { w: {}, b: {} }; // per-ultimate usage (Levy Rozman wields all three)
+        let queenSetupStage = null;
+        let activeAbilityMode = null;
+        let abilityTargets = [];
+        let doubleJumpState = null;
+        let activeDomain = null; // { owner: 'w'/'b', uid: int, r: int, c: int, duration: int }
+        let domainActionUsed = false;
+
+        let selectedSquare = null;
+        let legalMovesForSelected = [];
+        let lastMove = null;
+        let enPassantTarget = null;
+        let castlingRights = { wK: true, wQ: true, bK: true, bQ: true };
+
+        let capturedPieces = { w: [], b: [] };
+        let moveHistory = [];
+        let stateSnapshots = [];
+        let botTimer = null;
+        let searchDeadline = 0;
+        let searchTimedOut = false;
+        // The hard material safety ranking looks at ordinary replies only: ability values are
+        // huge, line-wide constants that would otherwise mask a simple hanging piece.
+        let searchIgnoreAbilities = false;
+
+        function isBotTurn() {
+            if (gameMode === 'bot') return turn !== userColor;
+            if (gameMode === 'illegal' && illegalSubOpponent === 'bot') return turn !== userColor;
+            return false;
+        }
+
+        function isUsingBot() {
+            return gameMode === 'bot' || (gameMode === 'illegal' && illegalSubOpponent === 'bot');
+        }
+
+        // --- UI & Configuration Functions ---
+        function changeTheme(themeName) {
+            const boardEl = document.getElementById('board');
+            boardEl.className = `board-container ${themeName} shadow-[0_15px_40px_rgba(0,0,0,0.8)]`;
+        }
+
+        function updateAutoFlipButtonUI() {
+            const btn = document.getElementById('auto-flip-btn');
+            if (!btn) return;
+            if (autoFlipPieces) {
+                btn.innerText = 'ON';
+                btn.classList.add('bg-[#81b64c]', 'text-white', 'border-[#81b64c]');
+                btn.classList.remove('bg-[#312e2b]', 'text-gray-300', 'border-[#403d39]');
+            } else {
+                btn.innerText = 'OFF';
+                btn.classList.remove('bg-[#81b64c]', 'text-white', 'border-[#81b64c]');
+                btn.classList.add('bg-[#312e2b]', 'text-gray-300', 'border-[#403d39]');
+            }
+            const gameView = document.getElementById('game-view');
+            if (board && board.length > 0 && gameView && !gameView.classList.contains('hidden')) {
+                renderBoard();
+            }
+        }
+
+        function toggleAutoFlipPieces() {
+            autoFlipPieces = !autoFlipPieces;
+            updateAutoFlipButtonUI();
+        }
+
+        function showSetup() {
+            if (botTimer) clearTimeout(botTimer);
+            isThinking = false;
+            document.getElementById('setup-view').classList.remove('hidden');
+            document.getElementById('game-view').classList.add('hidden');
+            document.getElementById('game-view').classList.remove('flex');
+            document.getElementById('game-over-modal').classList.add('hidden');
+            document.getElementById('queen-ability-modal').classList.add('hidden');
+            document.getElementById('promotion-modal').classList.add('hidden');
+        }
+
+        function startGame() {
+            document.getElementById('setup-view').classList.add('hidden');
+            document.getElementById('game-view').classList.remove('hidden');
+            document.getElementById('game-view').classList.add('flex');
+            restartGame();
+        }
+
+        function setGameMode(mode) {
+            gameMode = mode;
+            document.getElementById('mode-bot-btn').classList.toggle('ring-2', mode === 'bot');
+            document.getElementById('mode-bot-btn').classList.toggle('ring-white', mode === 'bot');
+
+            document.getElementById('mode-pvp-btn').classList.toggle('ring-2', mode === 'pvp');
+            document.getElementById('mode-pvp-btn').classList.toggle('ring-white', mode === 'pvp');
+
+            document.getElementById('mode-illegal-btn').classList.toggle('ring-2', mode === 'illegal');
+            document.getElementById('mode-illegal-btn').classList.toggle('ring-purple-400', mode === 'illegal');
+
+            document.getElementById('setup-illegal-opponent').classList.toggle('hidden', mode !== 'illegal');
+
+            const showBotConfig = mode === 'bot' || (mode === 'illegal' && illegalSubOpponent === 'bot');
+            document.getElementById('setup-bot-config').classList.toggle('hidden', !showBotConfig);
+
+            const botSelect = document.getElementById('bot-select');
+            const currentSelection = botSelect.value;
+            botSelect.innerHTML = `
+                <option value="easy">Martin (600) - Beginner</option>
+                <option value="medium">Elani (1200) - Intermediate</option>
+                <option value="hard">Sven (1800) - Advanced</option>
+                <option value="master">Stockfish Bot (2200) - Master</option>
+            `;
+            if (mode === 'illegal') {
+                botSelect.innerHTML += `
+                    <option value="gojo">Gojo (3000) - Limitless</option>
+                    <option value="sukuna">Sukuna (3000) - King of Curses</option>
+                `;
+            }
+            // Levy Rozman is available in both normal and illegal chess
+            botSelect.innerHTML += `
+                <option value="levy">Levy Rozman (∞) - Grandmaster Hunter</option>
+            `;
+            if (Array.from(botSelect.options).some(o => o.value === currentSelection)) {
+                botSelect.value = currentSelection;
+            } else {
+                botSelect.value = 'hard';
+                botDifficulty = 'hard';
+            }
+
+            if (mode !== 'illegal') {
+                document.getElementById('ability-panel').classList.add('hidden');
+            }
+        }
+
+        function setIllegalOpponent(opp) {
+            illegalSubOpponent = opp;
+            document.getElementById('illegal-vs-pvp').classList.toggle('bg-purple-600', opp === 'pvp');
+            document.getElementById('illegal-vs-pvp').classList.toggle('text-white', opp === 'pvp');
+            document.getElementById('illegal-vs-pvp').classList.toggle('bg-[#312e2b]', opp !== 'pvp');
+
+            document.getElementById('illegal-vs-bot').classList.toggle('bg-purple-600', opp === 'bot');
+            document.getElementById('illegal-vs-bot').classList.toggle('text-white', opp === 'bot');
+            document.getElementById('illegal-vs-bot').classList.toggle('bg-[#312e2b]', opp !== 'bot');
+
+            document.getElementById('setup-bot-config').classList.toggle('hidden', opp !== 'bot');
+        }
+
+        function changeBotDifficulty(diff) {
+            botDifficulty = diff;
+            updatePlayerProfiles();
+        }
+
+        function setPlayerColor(color) {
+            userColor = color;
+            document.getElementById('color-w-btn').classList.toggle('bg-[#81b64c]', color === 'w');
+            document.getElementById('color-w-btn').classList.toggle('text-white', color === 'w');
+            document.getElementById('color-w-btn').classList.toggle('bg-[#312e2b]', color !== 'w');
+            document.getElementById('color-w-btn').classList.toggle('text-gray-300', color !== 'w');
+
+            document.getElementById('color-b-btn').classList.toggle('bg-[#81b64c]', color === 'b');
+            document.getElementById('color-b-btn').classList.toggle('text-white', color === 'b');
+            document.getElementById('color-b-btn').classList.toggle('bg-[#312e2b]', color !== 'b');
+            document.getElementById('color-b-btn').classList.toggle('text-gray-300', color !== 'b');
+
+            updatePlayerProfiles();
+        }
+
+        function isBoardRotated180() {
+            let rotated = isFlipped;
+
+            if (isUsingBot() && userColor === 'b') {
+                // If playing against a bot as Black, default the board to be flipped so Black is at the bottom
+                rotated = !rotated;
+            }
+
+            return rotated;
+        }
+
+        function getScreenPos(r, c) {
+            const flipBoardForRender = isBoardRotated180();
+            if (flipBoardForRender) {
+                return {
+                    x: (7 - c + 0.5) * (100 / 8),
+                    y: (7 - r + 0.5) * (100 / 8)
+                };
+            }
+            return {
+                x: (c + 0.5) * (100 / 8),
+                y: (r + 0.5) * (100 / 8)
+            };
+        }
+
+        function updateFlipUIElements() {
+            const physicalFlipped = isBoardRotated180();
+            
+            const abilityPanel = document.getElementById('ability-panel');
+            if (abilityPanel) {
+                const isTopPlayer = (turn === 'b' && !physicalFlipped) || (turn === 'w' && physicalFlipped);
+                abilityPanel.classList.toggle('rotate-180', autoFlipPieces && isTopPlayer);
+            }
+
+            const queenCard = document.getElementById('queen-ability-card');
+            if (queenCard && queenSetupStage) {
+                const isTopPlayer = (queenSetupStage === 'b' && !physicalFlipped) || (queenSetupStage === 'w' && physicalFlipped);
+                queenCard.classList.toggle('rotate-180', autoFlipPieces && isTopPlayer);
+            }
+        }
+
+        function flipBoard() {
+            isFlipped = !isFlipped;
+            renderBoard();
+        }
+
+        function updatePlayerProfiles() {
+            const topName = document.getElementById('top-player-name');
+            const topRating = document.getElementById('top-player-rating');
+            const topAvatar = document.getElementById('top-avatar');
+            const botStatus = document.getElementById('bot-status-indicator');
+
+            const bottomName = document.getElementById('bottom-player-name');
+            const bottomRating = document.getElementById('bottom-player-rating');
+            const bottomAvatar = document.getElementById('bottom-avatar');
+
+            const bot = BOTS[botDifficulty];
+
+            if (isUsingBot()) {
+                topName.innerText = bot.name;
+                topRating.innerText = bot.rating === '∞' ? `(∞)` : `(${bot.rating})`;
+                topAvatar.innerText = bot.avatar;
+                botStatus.innerText = bot.desc || 'Bot Active';
+                botStatus.style.color = '#81b64c';
+
+                bottomName.innerText = `You (${userColor === 'w' ? 'White' : 'Black'})`;
+                bottomRating.innerText = '(1500)';
+                bottomAvatar.innerText = '👤';
+            } else {
+                topName.innerText = 'Player 2 (Black)';
+                topRating.innerText = '';
+                topAvatar.innerText = '👤';
+                botStatus.innerText = '';
+
+                bottomName.innerText = 'Player 1 (White)';
+                bottomRating.innerText = '';
+                bottomAvatar.innerText = '👤';
+            }
+        }
+
+        // --- Core Chess Logic ---
+
+        function getInitialBoard() {
+            const b = Array(8).fill(null).map(() => Array(8).fill(null));
+            const setup = ['r', 'n', 'b', 'q', 'k', 'b', 'n', 'r'];
+
+            for (let i = 0; i < 8; i++) {
+                b[0][i] = { type: setup[i], color: 'b', uid: nextPieceUid++, cd: 0, disabled: 0, fortified: 0 };
+                b[1][i] = { type: 'p', color: 'b', uid: nextPieceUid++, cd: 0, disabled: 0, fortified: 0 };
+                b[6][i] = { type: 'p', color: 'w', uid: nextPieceUid++, cd: 0, disabled: 0, fortified: 0 };
+                b[7][i] = { type: setup[i], color: 'w', uid: nextPieceUid++, cd: 0, disabled: 0, fortified: 0 };
+            }
+            return b;
+        }
+
+        function cloneBoard(b) {
+            return b.map(row => row.map(p => p ? { ...p } : null));
+        }
+
+        function getLegalMoves(b, color, checkSafety = true) {
+            let moves = [];
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    const piece = b[r][c];
+                    if (piece && piece.color === color) {
+                        moves.push(...getPieceMoves(b, r, c, checkSafety));
+                    }
+                }
+            }
+            return moves;
+        }
+
+        function getPieceMoves(b, r, c, checkSafety = true) {
+            const piece = b[r][c];
+            if (!piece || piece.isMahoraga) return [];
+
+            let moves = [];
+            const dirs = {
+                'r': [[-1,0], [1,0], [0,-1], [0,1]],
+                'b': [[-1,-1], [-1,1], [1,-1], [1,1]],
+                'q': [[-1,0], [1,0], [0,-1], [0,1], [-1,-1], [-1,1], [1,-1], [1,1]],
+                'k': [[-1,0], [1,0], [0,-1], [0,1], [-1,-1], [-1,1], [1,-1], [1,1]],
+                'n': [[-2,-1], [-2,1], [-1,-2], [-1,2], [1,-2], [1,2], [2,-1], [2,1]]
+            };
+
+            if (dirs[piece.type]) {
+                const maxSteps = (piece.type === 'k' || piece.type === 'n') ? 1 : 7;
+                for (let [dr, dc] of dirs[piece.type]) {
+                    for (let step = 1; step <= maxSteps; step++) {
+                        let nr = r + dr * step;
+                        let nc = c + dc * step;
+                        if (nr < 0 || nr > 7 || nc < 0 || nc > 7) break;
+
+                        const target = b[nr][nc];
+                        if (!target) {
+                            moves.push({ from: {r, c}, to: {r: nr, c: nc}, type: 'normal' });
+                        } else {
+                            if (target.color !== piece.color && !target.isMahoraga && target.fortified === 0) {
+                                moves.push({ from: {r, c}, to: {r: nr, c: nc}, type: 'capture' });
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+
+            // Pawn Logic
+            if (piece.type === 'p') {
+                const dir = piece.color === 'w' ? -1 : 1;
+                const startRank = piece.color === 'w' ? 6 : 1;
+
+                // Forward 1
+                if (r + dir >= 0 && r + dir <= 7 && !b[r + dir][c]) {
+                    moves.push({ from: {r, c}, to: {r: r + dir, c}, type: 'normal' });
+                    // Forward 2
+                    if (r === startRank && !b[r + dir * 2][c]) {
+                        moves.push({ from: {r, c}, to: {r: r + dir * 2, c}, type: 'normal' });
+                    }
+                }
+                // Captures
+                for (let dc of [-1, 1]) {
+                    const nc = c + dc;
+                    if (nc >= 0 && nc <= 7 && r + dir >= 0 && r + dir <= 7) {
+                        const target = b[r + dir][nc];
+                        if (target && target.color !== piece.color && !target.isMahoraga && target.fortified === 0) {
+                            moves.push({ from: {r, c}, to: {r: r + dir, c: nc}, type: 'capture' });
+                        }
+                        // En Passant
+                        if (enPassantTarget && enPassantTarget.r === r + dir && enPassantTarget.c === nc) {
+                            moves.push({ from: {r, c}, to: {r: r + dir, c: nc}, type: 'ep' });
+                        }
+                    }
+                }
+            }
+
+            // Castling
+            if (piece.type === 'k' && checkSafety && !isSquareAttacked(b, r, c, piece.color === 'w' ? 'b' : 'w')) {
+                const rank = piece.color === 'w' ? 7 : 0;
+                if (r === rank && c === 4) {
+                    const rights = piece.color === 'w' ? [castlingRights.wK, castlingRights.wQ] : [castlingRights.bK, castlingRights.bQ];
+                    // Kingside
+                    if (rights[0] && !b[rank][5] && !b[rank][6] &&
+                        !isSquareAttacked(b, rank, 5, piece.color === 'w' ? 'b' : 'w') &&
+                        !isSquareAttacked(b, rank, 6, piece.color === 'w' ? 'b' : 'w')) {
+                        moves.push({ from: {r, c}, to: {r: rank, c: 6}, type: 'castle-k' });
+                    }
+                    // Queenside
+                    if (rights[1] && !b[rank][3] && !b[rank][2] && !b[rank][1] &&
+                        !isSquareAttacked(b, rank, 3, piece.color === 'w' ? 'b' : 'w') &&
+                        !isSquareAttacked(b, rank, 2, piece.color === 'w' ? 'b' : 'w')) {
+                        moves.push({ from: {r, c}, to: {r: rank, c: 2}, type: 'castle-q' });
+                    }
+                }
+            }
+
+            // Filter moves that leave king in check
+            if (checkSafety) {
+                moves = moves.filter(m => {
+                    const simBoard = cloneBoard(b);
+                    applyMove(simBoard, m);
+                    return !isKingInCheck(simBoard, piece.color);
+                });
+            }
+
+            return moves;
+        }
+
+        function isSquareAttacked(b, r, c, attackerColor) {
+            const oppMoves = getLegalMoves(b, attackerColor, false);
+            return oppMoves.some(m => m.to.r === r && m.to.c === c);
+        }
+
+        function isKingInCheck(b, color) {
+            let kr = -1, kc = -1;
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    const p = b[r][c];
+                    if (p && p.type === 'k' && p.color === color) {
+                        kr = r; kc = c;
+                        break;
+                    }
+                }
+            }
+            if (kr === -1) return false;
+            return isSquareAttacked(b, kr, kc, color === 'w' ? 'b' : 'w');
+        }
+
+        function applyMove(b, m) {
+            const piece = b[m.from.r][m.from.c];
+            b[m.to.r][m.to.c] = piece;
+            b[m.from.r][m.from.c] = null;
+
+            if (m.type === 'ep') {
+                b[m.from.r][m.to.c] = null;
+            } else if (m.type === 'castle-k') {
+                b[m.to.r][5] = b[m.to.r][7];
+                b[m.to.r][7] = null;
+            } else if (m.type === 'castle-q') {
+                b[m.to.r][3] = b[m.to.r][0];
+                b[m.to.r][0] = null;
+            }
+        }
+
+        // --- Illegal Chess Abilities Logic ---
+        const ABILITIES = {
+            p: [
+                { id: 'reinforce', name: 'Reinforcements', desc: 'Spawn a pawn on an empty tile of your starting rank.', icon: '➕' },
+                { id: 'promoPush', name: 'Promo Push', desc: 'Move 2 spaces forward from any rank (can promote).', icon: '⏫' }
+            ],
+            b: [
+                { id: 'disable', name: 'Disable', desc: 'Disable abilities of all enemy pieces in a 2-tile radius.', icon: '🚫' },
+                { id: 'snipe', name: 'Snipe', desc: 'Jump diagonally over one piece to capture an enemy.', icon: '🎯' }
+            ],
+            n: [
+                { id: 'doubleJump', name: 'Double Jump', desc: 'Move twice in one turn. 1st jump cannot capture.', icon: '🐇' }
+            ],
+            r: [
+                { id: 'fire', name: 'Fire', desc: 'Destroy an enemy in direct orthogonal line of sight without moving.', icon: '🔥' },
+                { id: 'fortify', name: 'Fortify', desc: 'Gain immunity to capture and abilities for 1 turn.', icon: '🛡️' }
+            ]
+        };
+
+        // Which Queen ultimates a side may wield ('all' = Levy Rozman).
+        function getQueenAbilityList(color) {
+            const choice = queenAbilityChoice[color];
+            if (choice === 'all') return ['hollow', 'mahoraga', 'shrine'];
+            return choice ? [choice] : [];
+        }
+
+        function markQueenAbilityUsed(color, abilityId) {
+            if (!['hollow', 'mahoraga', 'shrine'].includes(abilityId)) return;
+            queenAbilityUsedByType[color] = { ...(queenAbilityUsedByType[color] || {}), [abilityId]: true };
+        }
+
+        function isQueenAbilityReady(color, abilityId) {
+            if (gameMode !== 'illegal') return false;
+            if (!getQueenAbilityList(color).includes(abilityId)) return false;
+            if (queenAbilityUsedByType[color] && queenAbilityUsedByType[color][abilityId]) return false;
+            if (queenAbilityChoice[color] !== 'all' && queenAbilityUsed[color]) return false;
+            return true;
+        }
+
+        function getAbilityTargets(b, r, c, abilityId, checkSafety = true) {
+            const piece = b[r][c];
+            if (!piece) return [];
+            let targets = [];
+            const isWhite = piece.color === 'w';
+
+            if (abilityId === 'reinforce') {
+                const rank = isWhite ? 6 : 1;
+                for (let i = 0; i < 8; i++) {
+                    if (!b[rank][i]) targets.push({r: rank, c: i});
+                }
+            } else if (abilityId === 'promoPush') {
+                const dir = isWhite ? -2 : 2;
+ if (r + dir >= 0 && r + dir <= 7 && !b[r + dir][c] && !b[r + dir / 2][c]) {
+                    targets.push({r: r + dir, c: c});
+                }
+            } else if (abilityId === 'disable') {
+                targets.push({r, c});
+            } else if (abilityId === 'snipe') {
+                const dirs = [[-1,-1], [-1,1], [1,-1], [1,1]];
+                for (let [dr, dc] of dirs) {
+                    let piecesPassed = 0;
+                    for (let step = 1; step < 8; step++) {
+                        let nr = r + dr * step, nc = c + dc * step;
+                        if (nr < 0 || nr > 7 || nc < 0 || nc > 7) break;
+                        if (b[nr][nc]) {
+                            piecesPassed++;
+                            if (piecesPassed === 2) {
+                                if (b[nr][nc].color !== piece.color && !b[nr][nc].isMahoraga && b[nr][nc].fortified === 0 && b[nr][nc].type !== 'k') {
+                                    targets.push({r: nr, c: nc});
+                                }
+                                break;
+                            }
+                        }
+                    }
+                }
+            } else if (abilityId === 'doubleJump') {
+                const mvs = getPieceMoves(b, r, c, false);
+                return mvs.filter(m => m.type === 'normal').map(m => m.to);
+            } else if (abilityId === 'fire') {
+                const dirs = [[-1,0], [1,0], [0,-1], [0,1]];
+                for (let [dr, dc] of dirs) {
+                    for (let step = 1; step < 8; step++) {
+                        let nr = r + dr * step, nc = c + dc * step;
+                        if (nr < 0 || nr > 7 || nc < 0 || nc > 7) break;
+                        if (b[nr][nc]) {
+                            if (b[nr][nc].color !== piece.color && !b[nr][nc].isMahoraga && b[nr][nc].fortified === 0 && b[nr][nc].type !== 'k') {
+                                targets.push({r: nr, c: nc});
+                            }
+                            break;
+                        }
+                    }
+                }
+            } else if (abilityId === 'fortify') {
+                targets.push({r, c});
+            } else if (abilityId === 'hollow') {
+                const dirs = [[-1,0], [1,0], [0,-1], [0,1]];
+                for (let [dr, dc] of dirs) {
+                    for (let step = 1; step < 8; step++) {
+                        let nr = r + dr * step, nc = c + dc * step;
+                        if (nr < 0 || nr > 7 || nc < 0 || nc > 7) break;
+                        targets.push({r: nr, c: nc});
+                    }
+                }
+            } else if (abilityId === 'mahoraga' || abilityId === 'shrine') {
+                targets.push({r, c});
+            }
+
+            // Verify that using the ability doesn't illegally leave the King in check
+            if (checkSafety) {
+                const turnConsuming = ['reinforce', 'promoPush', 'disable', 'snipe', 'fire', 'fortify', 'doubleJump'];
+                if (turnConsuming.includes(abilityId)) {
+                    targets = targets.filter(t => {
+                        const sim = cloneBoard(b);
+                        const p = sim[r][c];
+                        
+                        if (abilityId === 'doubleJump') {
+                            sim[t.r][t.c] = p;
+                            sim[r][c] = null;
+                            // For Double Jump, there must be at least one valid, safe second jump available from the new spot
+                            const secondJumps = getPieceMoves(sim, t.r, t.c, true);
+                            return secondJumps.length > 0;
+                        }
+                        
+                        // Simulate the direct physical board changes of the ability
+                        if (abilityId === 'reinforce') {
+                            sim[t.r][t.c] = { type: 'p', color: p.color, uid: 999, cd: 0, disabled: 0, fortified: 0 };
+                        } else if (abilityId === 'promoPush') {
+                            sim[t.r][t.c] = p;
+                            sim[r][c] = null;
+                        } else if (abilityId === 'snipe') {
+                            sim[t.r][t.c] = p;
+                            sim[r][c] = null;
+                        } else if (abilityId === 'fire') {
+                            sim[t.r][t.c] = null;
+                        }
+                        
+                        return !isKingInCheck(sim, p.color);
+                    });
+                }
+            }
+
+            return targets;
+        }
+
+        async function executeAbility(sr, sc, tr, tc, abilityId) {
+            const piece = board[sr][sc];
+            if (!piece) return;
+            activeAbilityMode = null;
+            abilityTargets = [];
+            renderBoard();
+            let consumedTurn = true;
+            isThinking = true;
+
+            if (abilityId === 'reinforce') {
+                board[tr][tc] = { type: 'p', color: piece.color, uid: nextPieceUid++, cd: 0, disabled: 0, fortified: 0 };
+                playSound('move');
+            } else if (abilityId === 'promoPush') {
+                board[tr][tc] = piece;
+                board[sr][sc] = null;
+                playSound('move');
+                if (tr === 0 || tr === 7) {
+                    if (isBotTurn()) {
+                        board[tr][tc].type = 'q';
+                    } else {
+                        isThinking = false;
+                        await promptPromotion(tr, tc, piece.color);
+                        isThinking = true;
+                    }
+                }
+            } else if (abilityId === 'disable') {
+                for (let r = Math.max(0, sr - 2); r <= Math.min(7, sr + 2); r++) {
+                    for (let c = Math.max(0, sc - 2); c <= Math.min(7, sc + 2); c++) {
+                        if (board[r][c] && board[r][c].color !== piece.color && board[r][c].fortified === 0) {
+ board[r][c].disabled = 3;
+                        }
+                    }
+                }
+                playSound('check');
+            } else if (abilityId === 'snipe') {
+                handleCapture(board[tr][tc]);
+                board[tr][tc] = piece;
+                board[sr][sc] = null;
+                playSound('capture');
+            } else if (abilityId === 'doubleJump') {
+                board[tr][tc] = piece;
+                board[sr][sc] = null;
+                playSound('move');
+                piece.cd = 3;
+                doubleJumpState = { uid: piece.uid, r: tr, c: tc };
+                selectedSquare = {r: tr, c: tc};
+                legalMovesForSelected = getPieceMoves(board, tr, tc, true);
+                isThinking = false;
+
+                if (legalMovesForSelected.length === 0) {
+                    doubleJumpState = null;
+                    activeAbilityMode = null;
+                    lastMove = { from: {r: sr, c: sc}, to: {r: tr, c: tc}, ability: abilityId };
+                    recordMove(lastMove);
+                    await finalizeTurn();
+                    return;
+                }
+
+                activeAbilityMode = null;
+                renderBoard();
+
+                if (!isBotTurn()) {
+                    const hintEl = document.getElementById('ability-hint-text');
+                    if (hintEl) {
+                        hintEl.innerText = "Double Jump active! You must select a highlighted square to complete your second jump.";
+                        hintEl.className = "text-xs text-amber-400 font-bold leading-relaxed min-h-[2.25rem]";
+                    }
+                }
+
+                // Allow the bot to calculate and seamlessly execute its 2nd jump
+                if (isBotTurn()) {
+                    isThinking = true;
+                    setTimeout(makeBotMove, 500);
+                }
+                return;
+            } else if (abilityId === 'fire') {
+                handleCapture(board[tr][tc]);
+                board[tr][tc] = null;
+                playSound('capture');
+            } else if (abilityId === 'fortify') {
+                piece.fortified = 2;
+                playSound('move');
+            } else if (abilityId === 'hollow') {
+                queenAbilityUsed[piece.color] = true;
+                markQueenAbilityUsed(piece.color, abilityId);
+                consumedTurn = false;
+
+                const boardEl = document.getElementById('board');
+                const qPos = getScreenPos(sr, sc);
+                const qX = qPos.x;
+                const qY = qPos.y;
+
+                const dr = Math.sign(tr - sr);
+                const dc = Math.sign(tc - sc);
+
+                let endR = sr, endC = sc;
+                while (endR + dr >= 0 && endR + dr <= 7 && endC + dc >= 0 && endC + dc <= 7) {
+                    endR += dr;
+                    endC += dc;
+                }
+                const endP = getScreenPos(endR, endC);
+                const endX = endP.x;
+                const endY = endP.y;
+                const distanceTiles = Math.max(Math.abs(endR - sr), Math.abs(endC - sc));
+
+                const blueOrb = document.createElement('div');
+                blueOrb.className = 'absolute z-50 rounded-full bg-blue-500 shadow-[0_0_30px_15px_rgba(59,130,246,0.9)] transition-all duration-700 ease-in-out';
+                blueOrb.style.width = '24px'; blueOrb.style.height = '24px';
+                blueOrb.style.left = `calc(${qX}% - 42px)`; blueOrb.style.top = `${qY}%`;
+                blueOrb.style.transform = 'translate(-50%, -50%) scale(0)';
+                boardEl.appendChild(blueOrb);
+
+                const redOrb = document.createElement('div');
+                redOrb.className = 'absolute z-50 rounded-full bg-red-500 shadow-[0_0_30px_15px_rgba(239,68,68,0.9)] transition-all duration-700 ease-in-out';
+                redOrb.style.width = '24px'; redOrb.style.height = '24px';
+                redOrb.style.left = `calc(${qX}% + 42px)`; redOrb.style.top = `${qY}%`;
+                redOrb.style.transform = 'translate(-50%, -50%) scale(0)';
+                boardEl.appendChild(redOrb);
+
+                setTimeout(() => { blueOrb.style.transform = 'translate(-50%, -50%) scale(1)'; playSound('move'); }, 80);
+                setTimeout(() => { redOrb.style.transform = 'translate(-50%, -50%) scale(1)'; playSound('move'); }, 650);
+
+                setTimeout(() => {
+                    blueOrb.style.left = `${qX}%`;
+                    redOrb.style.left = `${qX}%`;
+                    playSound('check');
+                }, 1350);
+
+                setTimeout(() => {
+                    blueOrb.remove();
+                    redOrb.remove();
+                    playSound('gameover');
+
+                    const purpleOrb = document.createElement('div');
+                    purpleOrb.className = 'hollow-purple-orb';
+                    purpleOrb.style.width = '42px'; purpleOrb.style.height = '42px';
+                    purpleOrb.style.left = `${qX}%`; purpleOrb.style.top = `${qY}%`;
+                    purpleOrb.style.transform = 'translate(-50%, -50%)';
+                    purpleOrb.style.transition = `all ${distanceTiles * 140}ms cubic-bezier(0.4, 0, 0.2, 1)`;
+                    boardEl.appendChild(purpleOrb);
+
+                    setTimeout(() => {
+                        purpleOrb.style.left = `${endX}%`;
+                        purpleOrb.style.top = `${endY}%`;
+                    }, 40);
+
+                    setTimeout(async () => {
+                        purpleOrb.remove();
+                        let currR = sr + dr;
+                        let currC = sc + dc;
+                        while (currR >= 0 && currR <= 7 && currC >= 0 && currC <= 7) {
+                            if (board[currR][currC] && board[currR][currC].type !== 'k' && board[currR][currC].fortified === 0) {
+                                if (board[currR][currC].color !== piece.color) {
+                                    handleCapture(board[currR][currC]);
+                                }
+                                board[currR][currC] = null;
+                            }
+                            currR += dr;
+                            currC += dc;
+                        }
+                        verifyActiveDomain();
+
+                        lastMove = { from: {r: sr, c: sc}, to: {r: tr, c: tc}, ability: abilityId };
+                        recordMove(lastMove);
+                        renderBoard();
+                        isThinking = false;
+                        await finalizeTurn();
+                    }, distanceTiles * 140 + 100);
+                }, 1900);
+
+            } else if (abilityId === 'mahoraga') {
+                queenAbilityUsed[piece.color] = true;
+                markQueenAbilityUsed(piece.color, abilityId);
+                consumedTurn = false;
+
+                const overlay = document.getElementById('cinematic-overlay');
+                const textEl = document.getElementById('cinematic-text');
+                
+                // Ensure black background for Mahoraga's summoning
+                overlay.style.backgroundColor = 'black';
+                
+                textEl.className = 'mahoraga-text';
+                textEl.innerHTML = `With this treasure I summon...`;
+                overlay.classList.add('active');
+                setTimeout(() => textEl.classList.add('show'), 150);
+                playSound('check');
+
+                const boardEl = document.getElementById('board');
+                const qPos = getScreenPos(sr, sc);
+                const qX = qPos.x;
+                const qY = qPos.y;
+
+                // Calculate 1 tile behind the queen (relative to color)
+                const dir = piece.color === 'w' ? 1 : -1;
+                const startP = getScreenPos(sr + dir, sc);
+                const startY = startP.y;
+
+                setTimeout(() => {
+                    textEl.classList.remove('show');
+                    overlay.classList.remove('active');
+                    
+                    // Allow pieces to render visually outside the board edges if they spawn there
+                    boardEl.style.overflow = 'visible';
+
+                    // Mahoraga spawns 1 tile behind exactly centered
+                    const mahoAnimPiece = document.createElement('div');
+                    mahoAnimPiece.className = 'absolute z-40 flex items-center justify-center';
+                    mahoAnimPiece.style.width = '12.5%';
+                    mahoAnimPiece.style.height = '12.5%';
+                    mahoAnimPiece.style.transition = 'top 1.2s ease-in-out';
+                    
+                    mahoAnimPiece.style.left = `${qX}%`;
+                    mahoAnimPiece.style.top = `${startY}%`;
+                    mahoAnimPiece.style.transform = 'translate(-50%, -50%)';
+                    // Remove aura/glow for this specific cutscene spawn
+                    mahoAnimPiece.innerHTML = PIECE_SVGS[piece.color]['mahoraga'].replace('mahoraga-aura', '');
+                    boardEl.appendChild(mahoAnimPiece);
+
+                    // Slowly walk up to the queen
+                    setTimeout(() => {
+                        mahoAnimPiece.style.top = `${qY}%`;
+                    }, 50);
+
+                    // Mahoraga executes the Queen
+                    setTimeout(() => {
+                        spawnMahoragaSlash(sr, sc);
+                        playSound('capture');
+                        const realQueen = document.querySelector(`[data-r="${sr}"][data-c="${sc}"] .piece-wrapper`);
+                        if (realQueen) realQueen.style.opacity = '0';
+                    }, 1200);
+
+                    setTimeout(async () => {
+                        boardEl.style.overflow = ''; // Reset overflow
+                        mahoAnimPiece.remove();
+
+                        piece.isMahoraga = true;
+                        piece.cd = 0;
+                        piece.disabled = 0;
+                        verifyActiveDomain();
+                        playSound('gameover');
+
+                        lastMove = { from: {r: sr, c: sc}, to: {r: tr, c: tc}, ability: abilityId };
+                        recordMove(lastMove);
+                        isThinking = false;
+                        await finalizeTurn();
+                    }, 2000);
+
+                }, 2000);
+            } else if (abilityId === 'shrine') {
+                queenAbilityUsed[piece.color] = true;
+                markQueenAbilityUsed(piece.color, abilityId);
+                consumedTurn = false;
+
+                const overlay = document.getElementById('cinematic-overlay');
+                const textEl = document.getElementById('cinematic-text');
+                
+                // Ensure black background is active for Domain Expansion
+                overlay.style.backgroundColor = 'black';
+                
+                textEl.className = 'domain-text';
+                textEl.innerHTML = `Domain Expansion:<br/><span class="text-red-600 text-5xl mt-3 block font-black">Malevolent Shrine</span>`;
+                overlay.classList.add('active');
+                setTimeout(() => textEl.classList.add('show'), 250);
+                playSound('check');
+
+                setTimeout(async () => {
+                    textEl.classList.remove('show');
+                    overlay.classList.remove('active');
+
+                    activeDomain = { owner: piece.color, uid: piece.uid, r: sr, c: sc, duration: 3 };
+                    await runMahoragaShrineCutscene();
+                    playSound('gameover');
+
+                    lastMove = { from: {r: sr, c: sc}, to: {r: tr, c: tc}, ability: abilityId };
+                    recordMove(lastMove);
+                    selectedSquare = null;
+                    legalMovesForSelected = [];
+                    activeAbilityMode = null;
+                    abilityTargets = [];
+                    renderAbilityPanel(null);
+                    renderBoard();
+                    isThinking = false;
+
+                    runMahoragaShrineCutscene().then(() => {
+                        if (isBotTurn() && !gameOver) setTimeout(makeBotMove, 600);
+                    });
+                }, 2800);
+            } else if (abilityId === 'dismantle') {
+                spawnDismantleSlash(tr, tc);
+                playSound('capture');
+                await new Promise(res => setTimeout(res, 450));
+                handleCapture(board[tr][tc]);
+                board[tr][tc] = null;
+                domainActionUsed = true;
+                
+                lastMove = { from: {r: sr, c: sc}, to: {r: tr, c: tc}, ability: abilityId };
+                recordMove(lastMove);
+                
+                activeAbilityMode = null;
+                abilityTargets = [];
+                renderAbilityPanel(piece); // Refresh the UI panel to show the action was used
+                renderBoard();
+                isThinking = false;
+                
+                // If dismantling reveals a check, instantly end the turn to prevent illegal King capture
+                if (isKingInCheck(board, turn === 'w' ? 'b' : 'w')) {
+                    await finalizeTurn();
+                    return;
+                }
+
+                return; // Free action, do not finalize the turn!
+            }
+
+            // End Turn for standard abilities
+            if (piece) piece.cd = 3;
+                if (abilityId === 'reinforce' || abilityId === 'promoPush') {
+                    for (let rr = 0; rr < 8; rr++) for (let cc = 0; cc < 8; cc++) {
+                        const pp = board[rr][cc];
+                        if (pp && pp.type === 'p' && pp.color === piece.color) pp.cd = 3;
+                    }
+                }
+            if (!['hollow', 'mahoraga', 'shrine', 'doubleJump', 'dismantle'].includes(abilityId)) {
+                lastMove = { from: {r: sr, c: sc}, to: {r: tr, c: tc}, ability: abilityId };
+                recordMove(lastMove);
+                selectedSquare = null;
+                legalMovesForSelected = [];
+                activeAbilityMode = null;
+                abilityTargets = [];
+                renderAbilityPanel(null);
+                renderBoard();
+                isThinking = false;
+                await finalizeTurn();
+            }
+        }
+
+        async function makeBotMove() {
+            if (gameOver || !isBotTurn()) {
+                isThinking = false;
+                return;
+            }
+
+            // Start every decision with a clean search budget
+            searchDeadline = 0;
+            searchTimedOut = false;
+
+            // Handle Bot's 2nd jump of the Double Jump ability
+            if (doubleJumpState) {
+                const moves = legalMovesForSelected;
+                if (moves && moves.length > 0) {
+                    const captures = moves.filter(m => m.type === 'capture');
+                    let chosenMove = moves[0];
+                    
+                    if (captures.length > 0) {
+                        // Prioritize taking the highest value piece on the 2nd jump
+                        chosenMove = captures.reduce((best, m) => {
+                            const bVal = board[best.to.r][best.to.c] ? (PIECE_VALUES[board[best.to.r][best.to.c].type] || 0) : 0;
+                            const mVal = board[m.to.r][m.to.c] ? (PIECE_VALUES[board[m.to.r][m.to.c].type] || 0) : 0;
+                            return mVal > bVal ? m : best;
+                        }, captures[0]);
+                    } else {
+                        chosenMove = moves[Math.floor(Math.random() * moves.length)];
+                    }
+                    
+                    doubleJumpState = null; await executeMove(chosenMove, true);
+                } else {
+                    doubleJumpState = null;
+                    await finalizeTurn();
+                }
+                return;
+            }
+
+            // Try Illegal Chess bot abilities first
+            if (gameMode === 'illegal') {
+                const usedAbility = await executeBotAbilitiesGreedy();
+                if (usedAbility) return;
+            }
+
+            const moves = getLegalMoves(board, turn, true);
+            if (moves.length === 0) {
+                isThinking = false;
+                checkGameEnd();
+                return;
+            }
+
+            let chosenMove = moves[0];
+
+            if (botDifficulty === 'easy') {
+                const captures = moves.filter(m => m.type === 'capture');
+                if (captures.length > 0 && Math.random() < 0.6) {
+                    chosenMove = captures[Math.floor(Math.random() * captures.length)];
+                } else {
+                    chosenMove = moves[Math.floor(Math.random() * moves.length)];
+                }
+            } else {
+                const depth = botDifficulty === 'medium' ? 2 : (botDifficulty === 'levy' ? 4 : 3);
+                const usage = makeSearchUsage();
+
+                // Most forcing moves first: alpha-beta prunes far more with good ordering.
+                const orderedMoves = moves.slice().sort((a, b) => moveOrderScore(board, b) - moveOrderScore(board, a));
+
+                const scoreRootMove = (m, ply, evalFn) => {
+                    const sim = cloneBoard(board);
+                    applyMove(sim, m);
+                    if (sim[m.to.r][m.to.c]?.type === 'p' && (m.to.r === 0 || m.to.r === 7)) {
+                        sim[m.to.r][m.to.c].type = 'q';
+                    }
+                    return minimax(sim, ply, -Infinity, Infinity, false, turn, usage, evalFn);
+                };
+
+                const pickBest = (scored) => {
+                    let top = -Infinity;
+                    let candidates = [];
+                    for (const item of scored) {
+                        if (item.score > top) {
+                            top = item.score;
+                            candidates = [item];
+                        } else if (item.score === top) {
+                            candidates.push(item);
+                        }
+                    }
+                    const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+                    const rest = scored.filter(it => it.m !== chosen.m).sort((a, b) => b.score - a.score);
+                    return { move: chosen.m, score: chosen.score, ordered: [chosen, ...rest] };
+                };
+
+                // Pass 0 - material safety net. Ability values (Mahoraga, domains, a queued ultimate)
+                // are huge constants that can swamp a simple recapture and turn the ranking into
+                // positional noise, so candidates are first ranked on PURE MATERIAL two plies deep.
+                // A move that just hangs a piece to your reply can never win this ranking.
+                searchDeadline = 0;
+                searchTimedOut = false;
+                const matScores = new Map();
+                let bestMat = -Infinity;
+                searchIgnoreAbilities = true;
+                for (const m of orderedMoves) {
+                    const s = scoreRootMove(m, 1, materialBalance);
+                    matScores.set(m, s);
+                    if (s > bestMat) bestMat = s;
+                }
+                searchIgnoreAbilities = false;
+                const materialSafe = orderedMoves.filter(m => matScores.get(m) >= bestMat - 40);
+
+                // Pass 1 always finishes: every materially safe candidate is scored against the
+                // opponent's best reply (moves AND abilities).
+                let best = pickBest(materialSafe.map(m => ({ m, score: scoreRootMove(m, 1) })));
+
+                // Pass 2 deepens only while the clock allows, and never keeps a half-finished pass.
+                const maxPly = depth - 1;
+                if (maxPly >= 2) {
+                    const deadline = Date.now() + (botDifficulty === 'levy' ? 3000 : 2500);
+                    let contenders = best.ordered.slice(0, 10);
+                    for (let ply = 2; ply <= maxPly; ply++) {
+                        searchDeadline = deadline;
+                        searchTimedOut = false;
+                        const scored = [];
+                        for (const item of contenders) {
+                            if (searchTimedOut) break;
+                            scored.push({ m: item.m, score: scoreRootMove(item.m, ply) });
+                        }
+                        searchDeadline = 0;
+                        searchTimedOut = false;
+                        if (scored.length < contenders.length) break; // unreliable partial pass - keep last completed result
+                        best = pickBest(scored);
+                        contenders = best.ordered.slice(0, 10);
+                        if (Date.now() > deadline) break;
+                    }
+                }
+
+                searchDeadline = 0;
+                searchTimedOut = false;
+                chosenMove = best.move;
+            }
+
+            await executeMove(chosenMove);
+        }
+
+        // --- Rendering ---
+        const DOMAIN_SHRINE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000"><defs>
+    <radialGradient id="domainBlack" cx="50%" cy="47%" r="55%">
+      <stop offset="0" stop-color="#030204" stop-opacity=".98"/>
+      <stop offset=".68" stop-color="#050306" stop-opacity=".92"/>
+      <stop offset="1" stop-color="#090609" stop-opacity=".76"/>
+    </radialGradient>
+    <linearGradient id="wood" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5c3028"/>
+      <stop offset=".48" stop-color="#261717"/>
+      <stop offset="1" stop-color="#100d11"/>
+    </linearGradient>
+    <linearGradient id="roof" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#9a5140"/>
+      <stop offset=".25" stop-color="#4c2926"/>
+      <stop offset="1" stop-color="#171116"/>
+    </linearGradient>
+    <linearGradient id="horn" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d0b39a"/>
+      <stop offset=".35" stop-color="#725f58"/>
+      <stop offset="1" stop-color="#241e22"/>
+    </linearGradient>
+    <linearGradient id="bone" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e6d7be"/>
+      <stop offset="1" stop-color="#8d8175"/>
+    </linearGradient>
+    <linearGradient id="teal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6fc5b4"/>
+      <stop offset="1" stop-color="#205c5a"/>
+    </linearGradient>
+    <filter id="softGlow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="16"/>
+    </filter>
+    <filter id="shrineShadow" x="-40%" y="-35%" width="180%" height="190%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="4" result="blur"/>
+      <feOffset dy="5" result="offset"/>
+      <feComponentTransfer><feFuncA type="linear" slope=".75"/></feComponentTransfer>
+      <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <clipPath id="rangeFootprint">
+      <path d="M260 100H740V260H900V740H740V900H260V740H100V260H260Z"/>
+    </clipPath>
+    <g id="tileMark" fill="#b52d3b" fill-opacity=".055" stroke="#d34a52" stroke-opacity=".48" stroke-width="2">
+      <rect width="160" height="160" rx="2"/>
+    </g>
+  </defs><!-- Center-tile shrine: compact, high-contrast vector silhouette with horned roof and maw. -->
+  <g transform="translate(500 470) scale(1.09)" filter="url(#shrineShadow)" stroke-linejoin="round" stroke-linecap="round">
+    <!-- dim halo contained within the center tile -->
+    <ellipse cx="0" cy="4" rx="77" ry="76" fill="#8e1b29" opacity=".28" filter="url(#softGlow)"/>
+    <!-- rear horns -->
+    <g fill="none" stroke="#171316" stroke-width="13">
+      <path d="M-25 -40C-57 -42 -74 -61 -70 -91C-67 -74 -55 -61 -36 -59"/>
+      <path d="M25 -40C57 -42 74 -61 70 -91C67 -74 55 -61 36 -59"/>
+      <path d="M-22 -52C-61 -65 -82 -47 -79 -19C-75 -37 -62 -42 -43 -35"/>
+      <path d="M22 -52C61 -65 82 -47 79 -19C75 -37 62 -42 43 -35"/>
+    </g>
+    <g fill="none" stroke="url(#horn)" stroke-width="7">
+      <path d="M-25 -40C-57 -42 -74 -61 -70 -91C-67 -74 -55 -61 -36 -59"/>
+      <path d="M25 -40C57 -42 74 -61 70 -91C67 -74 55 -61 36 -59"/>
+      <path d="M-22 -52C-61 -65 -82 -47 -79 -19C-75 -37 -62 -42 -43 -35"/>
+      <path d="M22 -52C61 -65 82 -47 79 -19C75 -37 62 -42 43 -35"/>
+    </g>
+    <!-- antler / crest -->
+    
+    <circle cx="0" cy="-66" r="4" fill="#cfb18b" stroke="#21191b" stroke-width="1.5"/>
+
+    <!-- roof shadow and eaves -->
+    <path d="M-72 -30Q-58 -48 -34 -53L0 -71L34 -53Q58 -48 72 -30L64 -22H-64Z" fill="#100d12" stroke="#08070a" stroke-width="4"/>
+    <path d="M-72 -31L-54 -42L-33 -47L0 -65L33 -47L54 -42L72 -31L62 -23H-62Z" fill="url(#roof)" stroke="#08070a" stroke-width="3"/>
+    <path d="M-65 -29Q0 -17 65 -29M-58 -22Q0 -11 58 -22" fill="none" stroke="#bd7653" stroke-opacity=".8" stroke-width="3"/>
+    <path d="M-50 -37L-44 -30M-35 -43L-30 -29M-18 -51L-14 -30M0 -59V-29M18 -51L14 -30M35 -43L30 -29M50 -37L44 -30" stroke="#d2a078" stroke-opacity=".52" stroke-width="1.5"/>
+    <!-- tile-like roof studs -->
+    <g fill="#a98468" stroke="#24191a" stroke-width="1.2">
+      <circle cx="-57" cy="-28" r="3"/><circle cx="-43" cy="-25" r="3"/><circle cx="-29" cy="-23" r="3"/><circle cx="-15" cy="-21" r="3"/>
+      <circle cx="0" cy="-20" r="3"/><circle cx="15" cy="-21" r="3"/><circle cx="29" cy="-23" r="3"/><circle cx="43" cy="-25" r="3"/><circle cx="57" cy="-28" r="3"/>
+    </g>
+
+    <!-- shrine body and pillars -->
+    <path d="M-49 -21H49L43 55H-43Z" fill="url(#wood)" stroke="#08070a" stroke-width="4"/>
+    <path d="M-48 -19L-37 -15L-36 52L-45 58Z" fill="#5c3930" stroke="#151014" stroke-width="2.5"/>
+    <path d="M48 -19L37 -15L36 52L45 58Z" fill="#5c3930" stroke="#151014" stroke-width="2.5"/>
+    <path d="M-37 -8H37V8H-37Z" fill="#25191a" stroke="#0a080b" stroke-width="2"/>
+    <path d="M-38 44H38L47 58H-47Z" fill="#392321" stroke="#0a080b" stroke-width="3"/>
+    <path d="M-51 58H51L57 66H-57Z" fill="#171217" stroke="#050407" stroke-width="3"/>
+    <path d="M-43 52H43" stroke="#b65c45" stroke-width="2" opacity=".8"/>
+
+    <!-- demonic face: eye slits, teal brow, and open black maw -->
+    <path d="M-34 -14Q-22 -25 0 -25Q22 -25 34 -14L29 13Q0 26 -29 13Z" fill="#081719" stroke="#061012" stroke-width="3"/>
+    <path d="M-27 -12Q-13 -23 0 -20Q13 -23 27 -12L21 -4H-21Z" fill="url(#teal)" stroke="#132c2b" stroke-width="2"/>
+    <g fill="#d9e5cf" stroke="#284947" stroke-width="1.2">
+      <rect x="-19" y="-14" width="7" height="11" rx="3"/><rect x="-10" y="-17" width="7" height="12" rx="3"/>
+      <rect x="-1.5" y="-18" width="7" height="13" rx="3"/><rect x="7" y="-17" width="7" height="12" rx="3"/><rect x="16" y="-14" width="7" height="11" rx="3"/>
+    </g>
+    <path d="M-25 3Q0 -5 25 3L21 31Q0 43 -21 31Z" fill="#020205" stroke="#b34d4a" stroke-width="2.2"/>
+    <path d="M-21 5Q0 -1 21 5L17 12Q0 7 -17 12Z" fill="url(#bone)" stroke="#292022" stroke-width="1.3"/>
+    <path d="M-17 30Q0 37 17 30L14 36Q0 42 -14 36Z" fill="url(#bone)" stroke="#292022" stroke-width="1.2"/>
+    <g fill="#b5d6c8" stroke="#1a3431" stroke-width="1">
+      <path d="M-15 7L-10 8L-10 17L-14 16Z"/><path d="M-6 8L-1 8L-1 18L-6 17Z"/><path d="M3 8L8 8L8 18L3 18Z"/><path d="M12 7L16 6L15 16L11 17Z"/>
+    </g>
+    <path d="M-28 -1L-17 -7L-5 -5L0 -1L5 -5L17 -7L28 -1" fill="none" stroke="#4ba79c" stroke-width="3"/>
+    <path d="M-24 21L-18 25M24 21L18 25" stroke="#d07b69" stroke-width="2"/>
+
+    <!-- tiny hanging bells / side ornaments -->
+    <g fill="#bb8b61" stroke="#211718" stroke-width="1.4">
+      <path d="M-62 -26L-68 -15L-63 -11L-58 -15Z"/><path d="M62 -26L68 -15L63 -11L58 -15Z"/>
+    </g>
+    <g fill="#dbc9ab" stroke="#292023" stroke-width="1.3"><circle cx="-63" cy="-9" r="4"/><circle cx="63" cy="-9" r="4"/></g>
+  </g>
+
+  </svg>`;
+
+        function renderBoard() {
+            const boardEl = document.getElementById('board');
+            if (!boardEl) return;
+
+            // Remove existing squares and dynamic domain overlays while preserving modals
+            const oldSquares = boardEl.querySelectorAll('.square');
+            oldSquares.forEach(s => s.remove());
+            const oldDomains = boardEl.querySelectorAll('.domain-shrine');
+            oldDomains.forEach(d => d.remove());
+
+            verifyActiveDomain();
+
+            const flipBoardForRender = isBoardRotated180();
+            updateFlipUIElements();
+
+            // Calculate if pieces should visually flip to face the top player (Tabletop Mode)
+            const isTopPlayerTurn = (turn === 'b' && !flipBoardForRender) || (turn === 'w' && flipBoardForRender);
+            const applyPieceRotation = autoFlipPieces && isTopPlayerTurn;
+
+            // Malevolent Shrine: pure black domain circle (z8) and shrine artwork (z10), both under pieces (z12)
+            if (activeDomain) {
+                const p = getScreenPos(activeDomain.r, activeDomain.c);
+                const circ = document.createElement('div');
+                circ.className = 'domain-shrine';
+                circ.style.cssText = `position:absolute;z-index:8;pointer-events:none;border-radius:50%;background:rgba(0,0,0,0.85);left:${p.x - 31.25}%;top:${p.y - 31.25}%;width:62.5%;height:62.5%;`;
+                boardEl.appendChild(circ);
+
+                const shrineEl = document.createElement('div');
+                shrineEl.className = 'domain-shrine';
+                shrineEl.style.cssText = `position:absolute;z-index:10;pointer-events:none;left:${p.x - 39.0625}%;top:${p.y - 39.0625}%;width:78.125%;height:78.125%;`;
+                shrineEl.innerHTML = DOMAIN_SHRINE_SVG;
+                boardEl.appendChild(shrineEl);
+            }
+
+            const kingInCheckColor = isKingInCheck(board, turn) ? turn : null;
+
+            const ranks = flipBoardForRender ? [7,6,5,4,3,2,1,0] : [0,1,2,3,4,5,6,7];
+            const files = flipBoardForRender ? [7,6,5,4,3,2,1,0] : [0,1,2,3,4,5,6,7];
+
+            for (let r of ranks) {
+                for (let c of files) {
+                    const sq = document.createElement('div');
+                    const isLight = (r + c) % 2 === 0;
+                    sq.className = `square ${isLight ? 'light-square' : 'dark-square'}`;
+                    sq.dataset.r = r;
+                    sq.dataset.c = c;
+                    sq.onclick = () => handleSquareClick(r, c);
+
+                    // Highlights
+                    if (selectedSquare && selectedSquare.r === r && selectedSquare.c === c) {
+                        sq.classList.add('highlight-selected');
+                    }
+                    if (lastMove && ((lastMove.from.r === r && lastMove.from.c === c) || (lastMove.to.r === r && lastMove.to.c === c))) {
+                        sq.classList.add('highlight-last-move');
+                    }
+
+                    const piece = board[r][c];
+                    if (piece && piece.type === 'k' && piece.color === kingInCheckColor) {
+                        sq.classList.add('highlight-check');
+                    }
+                    if (piece && piece.fortified > 0) {
+                        sq.classList.add('highlight-fortified');
+                    }
+                    if (piece && piece.disabled > 0) {
+                        sq.classList.add('highlight-disabled');
+                    }
+
+                    // Active Domain Tile Border
+                    if (activeDomain && isInsideDomain(r, c, activeDomain) && !isDomainCorner(r, c, activeDomain) && !(r === activeDomain.r && c === activeDomain.c)) {
+                        const dot = document.createElement('div');
+                        dot.className = 'domain-dot';
+                        sq.appendChild(dot);
+                    }
+
+                    // Active Ability Targets
+                    if (activeAbilityMode && abilityTargets.some(t => t.r === r && t.c === c)) {
+                        sq.classList.add('highlight-ability');
+                    }
+
+                    // Coordinates
+                    const isLeftColumn = (c === files[0]);
+                    const isBottomRow = (r === ranks[7]);
+
+                    if (isLeftColumn) {
+                        const rankSpan = document.createElement('span');
+                        rankSpan.className = `coord-rank ${isLight ? 'light-coord' : 'dark-coord'}`;
+                        rankSpan.innerText = 8 - r;
+                        sq.appendChild(rankSpan);
+                    }
+                    if (isBottomRow) {
+                        const fileSpan = document.createElement('span');
+                        fileSpan.className = `coord-file ${isLight ? 'light-coord' : 'dark-coord'}`;
+                        fileSpan.innerText = FILES[c];
+                        sq.appendChild(fileSpan);
+                    }
+
+                    // Piece SVG
+                    if (piece) {
+                        const pWrapper = document.createElement('div');
+                        pWrapper.className = 'piece-wrapper';
+                        if (applyPieceRotation) pWrapper.style.transform = 'rotate(180deg)';
+                        const svgKey = piece.isMahoraga ? 'mahoraga' : piece.type;
+                        pWrapper.innerHTML = PIECE_SVGS[piece.color][svgKey];
+                        sq.appendChild(pWrapper);
+
+                        // Status badges (Illegal Chess)
+                        if (gameMode === 'illegal') {
+                            let badgeText = '';
+                            if (piece.fortified > 0) badgeText += '🛡️';
+                            if (piece.disabled > 0) badgeText += '🚫';
+                            if (piece.cd > 0) badgeText += `⏳${piece.cd}`;
+                            if (badgeText) {
+                                const badge = document.createElement('span');
+                                badge.className = 'status-badge';
+                                badge.innerText = badgeText;
+                                sq.appendChild(badge);
+                            }
+                        }
+                    }
+
+                    // Move Hints (only when not targeting an ability)
+                    if (!activeAbilityMode) {
+                        const moveHint = legalMovesForSelected.find(m => m.to.r === r && m.to.c === c);
+                        if (moveHint) {
+                            const hintEl = document.createElement('div');
+                            hintEl.className = (moveHint.type === 'capture' || moveHint.type === 'ep') ? 'hint-capture' : 'hint-dot';
+                            sq.appendChild(hintEl);
+                        }
+                    }
+
+                    boardEl.appendChild(sq);
+                }
+            }
+        }
+
+        // --- Missing Game State & UI Helpers ---
+        function restartGame() {
+            board = getInitialBoard();
+            turn = 'w';
+            gameOver = false;
+            nextPieceUid = 1;
+            queenAbilityChoice = { w: null, b: null };
+            queenAbilityUsed = { w: false, b: false };
+            queenAbilityUsedByType = { w: {}, b: {} };
+            queenSetupStage = null;
+            activeAbilityMode = null;
+            abilityTargets = [];
+            doubleJumpState = null;
+            activeDomain = null;
+            domainActionUsed = false;
+            selectedSquare = null;
+            legalMovesForSelected = [];
+            lastMove = null;
+            enPassantTarget = null;
+            castlingRights = { wK: true, wQ: true, bK: true, bQ: true };
+            capturedPieces = { w: [], b: [] };
+            moveHistory = [];
+            stateSnapshots = [];
+            
+            document.getElementById('move-history-body').innerHTML = '';
+            document.getElementById('game-over-modal').classList.add('hidden');
+            document.getElementById('ability-panel').classList.toggle('hidden', gameMode !== 'illegal');
+            
+            updatePlayerProfiles();
+            updateCapturedUI();
+            renderAbilityPanel(null);
+            
+            if (gameMode === 'illegal') {
+                queenSetupStage = isUsingBot() ? userColor : 'w';
+                const colorName = queenSetupStage === 'w' ? 'White' : 'Black';
+                const modal = document.getElementById('queen-ability-modal');
+                document.getElementById('queen-modal-title').innerText = `Choose ${colorName} Queen's Ultimate`;
+                modal.classList.remove('hidden');
+                updateFlipUIElements();
+            } else {
+                renderBoard();
+                checkBotTurn();
+            }
+        }
+
+        function checkBotTurn() {
+            if (isBotTurn() && !gameOver) {
+                isThinking = true;
+                document.getElementById('status-text').innerText = `${BOTS[botDifficulty]?.name || 'Bot'} is thinking...`;
+                botTimer = setTimeout(makeBotMove, BOTS[botDifficulty]?.delay || 500);
+            } else {
+                isThinking = false;
+                document.getElementById('status-text').innerText = turn === 'w' ? "White to move" : "Black to move";
+            }
+        }
+
+        function selectQueenAbility(ability) {
+            if (!queenSetupStage) return;
+            queenAbilityChoice[queenSetupStage] = ability;
+            
+            if (isUsingBot()) {
+                // Assign lore-accurate abilities to specific bosses, otherwise random
+                const botColor = userColor === 'w' ? 'b' : 'w';
+                if (botDifficulty === 'gojo') {
+                    queenAbilityChoice[botColor] = 'hollow';
+                } else if (botDifficulty === 'sukuna') {
+                    queenAbilityChoice[botColor] = 'shrine';
+                } else if (BOTS[botDifficulty] && BOTS[botDifficulty].allAbilities) {
+                    // Levy Rozman is not locked to one Ultimate: he can use all three
+                    queenAbilityChoice[botColor] = 'all';
+                } else {
+                    queenAbilityChoice[botColor] = ['hollow', 'mahoraga', 'shrine'][Math.floor(Math.random() * 3)];
+                }
+                queenSetupStage = null;
+                document.getElementById('queen-ability-modal').classList.add('hidden');
+                renderBoard();
+                checkBotTurn();
+            } else {
+                // Pass & Play Mode: Prompt both players sequentially
+                if (queenSetupStage === 'w') {
+                    queenSetupStage = 'b';
+                    document.getElementById('queen-modal-title').innerText = `Choose Black Queen's Ultimate`;
+                    updateFlipUIElements();
+                } else {
+                    queenSetupStage = null;
+                    document.getElementById('queen-ability-modal').classList.add('hidden');
+                    renderBoard();
+                    checkBotTurn();
+                }
+            }
+        }
+
+        async function handleSquareClick(r, c) {
+            if (isThinking || gameOver || queenSetupStage) return;
+            
+            if (doubleJumpState) {
+                const move = legalMovesForSelected.find(m => m.to.r === r && m.to.c === c);
+                if (move) {
+                    doubleJumpState = null;
+ await executeMove(move, true);
+                } else {
+                    const hintEl = document.getElementById('ability-hint-text');
+                    if (hintEl) {
+                        hintEl.innerText = "Double Jump active! You must select a highlighted square to complete your second jump.";
+                        hintEl.className = "text-xs text-red-400 font-bold leading-relaxed min-h-[2.25rem]";
+                    }
+                }
+                return;
+            }
+
+            if (activeAbilityMode) {
+                const target = abilityTargets.find(t => t.r === r && t.c === c);
+                if (target) {
+                    saveSnapshot();
+                    await executeAbility(selectedSquare.r, selectedSquare.c, r, c, activeAbilityMode);
+                } else {
+                    activeAbilityMode = null;
+                    abilityTargets = [];
+                    renderBoard();
+                }
+                return;
+            }
+
+            if (selectedSquare) {
+                const move = legalMovesForSelected.find(m => m.to.r === r && m.to.c === c);
+                if (move) {
+                    await executeMove(move);
+                    return;
+                }
+            }
+
+            const piece = board[r][c];
+            if (piece && piece.color === turn) {
+                selectedSquare = { r, c };
+                legalMovesForSelected = getPieceMoves(board, r, c, true);
+                if (gameMode === 'illegal') renderAbilityPanel(piece);
+            } else {
+                selectedSquare = null;
+                legalMovesForSelected = [];
+                if (gameMode === 'illegal') renderAbilityPanel(null);
+            }
+            renderBoard();
+        }
+
+        function renderAbilityPanel(piece) {
+            const panel = document.getElementById('ability-panel');
+            if (gameMode !== 'illegal') {
+                panel.classList.add('hidden');
+                return;
+            }
+            panel.classList.remove('hidden');
+            
+            const titleEl = document.getElementById('ability-piece-title');
+            const cdEl = document.getElementById('ability-cooldown-badge');
+            const hintEl = document.getElementById('ability-hint-text');
+            const btnsEl = document.getElementById('ability-buttons');
+            
+            btnsEl.innerHTML = '';
+            
+            if (!piece) {
+                titleEl.innerText = 'Standby';
+                cdEl.innerText = 'Select Piece';
+                hintEl.innerText = 'Select one of your pieces on the board to view and activate its abilities.';
+                return;
+            }
+            
+            titleEl.innerText = piece.isMahoraga ? 'Mahoraga' : (piece.type === 'q' ? "Queen's Ultimate" : 'Abilities');
+            
+            if (piece.disabled > 0) {
+                cdEl.innerText = `Disabled (${piece.disabled})`;
+                cdEl.className = 'text-xs font-bold px-2.5 py-1 rounded bg-red-900/50 text-red-300 shadow border border-red-500/30';
+                hintEl.innerText = 'This piece is disabled and cannot use abilities.';
+                return;
+            }
+            
+            if (piece.cd > 0) {
+                cdEl.innerText = `Cooldown (${piece.cd})`;
+                cdEl.className = 'text-xs font-bold px-2.5 py-1 rounded bg-amber-900/50 text-amber-300 shadow border border-amber-500/30';
+            } else {
+                cdEl.innerText = 'Ready';
+                cdEl.className = 'text-xs font-bold px-2.5 py-1 rounded bg-green-900/50 text-green-300 shadow border border-green-500/30';
+            }
+
+            hintEl.innerText = '';
+            
+            if (activeDomain && activeDomain.owner === piece.color && activeDomain.uid === piece.uid) {
+                hintEl.innerText = 'Domain Active! Click to dismantle an enemy piece within the shrine.';
+                const btn = document.createElement('button');
+                btn.className = `w-full text-left p-3 rounded-lg border transition ${domainActionUsed ? 'bg-gray-800 border-gray-600 opacity-50 cursor-not-allowed' : 'bg-red-900/40 hover:bg-red-900/60 border-red-500/50 hover:border-red-400'}`;
+                btn.innerHTML = `<div class="font-bold text-red-300 text-sm mb-0.5">⛩️ Dismantle</div><p class="text-[10px] text-gray-300">Free Action: Destroy 1 piece in Domain.</p>`;
+                if (!domainActionUsed) btn.onclick = () => activateDomainAction();
+                btnsEl.appendChild(btn);
+            }
+
+            if (piece.type === 'q' && !piece.isMahoraga) {
+                const qAbil = queenAbilityChoice[piece.color];
+                if (qAbil) {
+                    const used = queenAbilityUsed[piece.color];
+                    const btn = document.createElement('button');
+                    btn.className = `w-full text-left p-3 rounded-lg border transition ${used || piece.cd > 0 ? 'bg-gray-800 border-gray-600 opacity-50 cursor-not-allowed' : 'bg-purple-900/40 hover:bg-purple-900/60 border-purple-500/50 hover:border-purple-400'}`;
+                    
+                    let name = 'Ultimate', icon = '✨', desc = '';
+                    if (qAbil === 'hollow') { name = 'Hollow Purple'; icon = '🟣'; desc = 'Obliterate all in path. Must move Queen first.'; }
+                    if (qAbil === 'mahoraga') { name = 'Summon Mahoraga'; icon = '☸️'; desc = 'Transform into Divine General.'; }
+                    if (qAbil === 'shrine') { name = 'Malevolent Shrine'; icon = '⛩️'; desc = 'Domain Expansion: 5x5 Dismantle Zone.'; }
+                    
+                    btn.innerHTML = `<div class="font-bold text-purple-300 text-sm mb-0.5">${icon} ${name}</div><p class="text-[10px] text-gray-300">${desc}</p>`;
+                    if (!used && piece.cd === 0) {
+                        btn.onclick = () => {
+                            if (qAbil === 'hollow') {
+                                const startR = piece.color === 'w' ? 7 : 0;
+                                if (selectedSquare.r === startR && selectedSquare.c === 3) {
+                                    hintEl.innerText = "You cannot use Hollow Purple from your starting position. Move your Queen first!";
+                                    hintEl.className = "text-xs text-red-400 font-bold leading-relaxed min-h-[2.25rem]";
+                                    return;
+                                }
+                            }
+                            activateAbility(qAbil);
+                        };
+                    }
+                    btnsEl.appendChild(btn);
+                }
+            } else if (ABILITIES[piece.type] && !piece.isMahoraga) {
+                ABILITIES[piece.type].forEach(abil => {
+                    const btn = document.createElement('button');
+                    btn.className = `w-full text-left p-3 rounded-lg border transition ${piece.cd > 0 ? 'bg-gray-800 border-gray-600 opacity-50 cursor-not-allowed' : 'bg-blue-900/40 hover:bg-blue-900/60 border-blue-500/50 hover:border-blue-400'}`;
+                    btn.innerHTML = `<div class="font-bold text-blue-300 text-sm mb-0.5">${abil.icon} ${abil.name}</div><p class="text-[10px] text-gray-300">${abil.desc}</p>`;
+                    if (piece.cd === 0) btn.onclick = () => activateAbility(abil.id);
+                    btnsEl.appendChild(btn);
+                });
+            }
+        }
+
+        function activateAbility(abilityId) {
+            if (!selectedSquare) return;
+            const targets = getAbilityTargets(board, selectedSquare.r, selectedSquare.c, abilityId);
+            if (targets.length === 0) {
+                const hintEl = document.getElementById('ability-hint-text');
+                hintEl.innerText = "No valid targets for this ability right now.";
+                hintEl.className = "text-xs text-red-400 font-bold leading-relaxed min-h-[2.25rem]";
+                return;
+            }
+            activeAbilityMode = abilityId;
+            abilityTargets = targets;
+            renderBoard();
+        }
+
+        function activateDomainAction() {
+            if (!activeDomain || domainActionUsed || !selectedSquare) return;
+            activeAbilityMode = 'dismantle';
+            abilityTargets = [];
+            for (let r = activeDomain.r - 2; r <= activeDomain.r + 2; r++) {
+                for (let c = activeDomain.c - 2; c <= activeDomain.c + 2; c++) {
+                    if (isInDomainZone(r, c, activeDomain) && r >= 0 && r <= 7 && c >= 0 && c <= 7 && board[r][c] && board[r][c].color !== turn && board[r][c].type !== 'k' && board[r][c].fortified === 0 && !isDomainCorner(r, c, activeDomain)) {
+                        abilityTargets.push({r, c});
+                    }
+                }
+            }
+            if (abilityTargets.length === 0) {
+                const hintEl = document.getElementById('ability-hint-text');
+                hintEl.innerText = "No enemy pieces in the Domain to dismantle.";
+                hintEl.className = "text-xs text-red-400 font-bold leading-relaxed min-h-[2.25rem]";
+                activeAbilityMode = null;
+            }
+            renderBoard();
+        }
+
+        async function executeBotAbilitiesGreedy() {
+            // 1. FREE ACTIONS & DEFENSIVE TRIGGERS (Execute Immediately)
+            
+            // Domain Dismantle (Free Action)
+            if (activeDomain && activeDomain.owner === turn && !domainActionUsed) {
+                const targets = [];
+                for (let r = activeDomain.r - 2; r <= activeDomain.r + 2; r++) {
+                    for (let c = activeDomain.c - 2; c <= activeDomain.c + 2; c++) {
+                        if (isInDomainZone(r, c, activeDomain) && r >= 0 && r <= 7 && c >= 0 && c <= 7 && board[r][c] && board[r][c].color !== turn && board[r][c].type !== 'k' && board[r][c].fortified === 0 && !isDomainCorner(r, c, activeDomain)) {
+                            targets.push({r, c});
+                        }
+                    }
+                }
+                if (targets.length > 0) {
+                    const bestTarget = targets.reduce((best, t) => (PIECE_VALUES[board[t.r][t.c].type] || 1) > (PIECE_VALUES[board[best.r][best.c].type] || 1) ? t : best, targets[0]);
+                    
+                    const pR = activeDomain.r, pC = activeDomain.c;
+                    saveSnapshot();
+                    spawnDismantleSlash(bestTarget.r, bestTarget.c);
+                    playSound('capture');
+                    await new Promise(res => setTimeout(res, 450));
+                    handleCapture(board[bestTarget.r][bestTarget.c]);
+                    board[bestTarget.r][bestTarget.c] = null;
+                    domainActionUsed = true;
+                    
+                    lastMove = { from: {r: pR, c: pC}, to: {r: bestTarget.r, c: bestTarget.c}, ability: 'dismantle' };
+                    recordMove(lastMove);
+                    renderBoard();
+                    
+                    // If the bot's dismantle reveals a check, end its turn - never while still in check itself
+                    if (!isKingInCheck(board, turn) && isKingInCheck(board, turn === 'w' ? 'b' : 'w')) {
+                        await finalizeTurn();
+                        return true;
+                    }
+
+                    return false; // Free action, allow standard turn to continue
+                }
+            }
+
+            // Every ability below that ends the turn must also answer a check. Fortify, Mahoraga and
+            // the ultimates never move a piece, so using them while in check is illegal and simply
+            // hands the King over. When in check, only the normal move search may decide.
+            const botInCheck = isKingInCheck(board, turn);
+
+            let qr = -1, qc = -1, queen = null;
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    if (board[r][c] && board[r][c].type === 'q' && board[r][c].color === turn) {
+                        qr = r; qc = c; queen = board[r][c]; break;
+                    }
+                }
+            }
+
+            // Mahoraga Defense (Execute to save Queen)
+            if (!botInCheck && queen && isQueenAbilityReady(turn, 'mahoraga') && !queen.isMahoraga) {
+                const threats = getLegalMoves(board, turn === 'w' ? 'b' : 'w', false).filter(m => m.to.r === qr && m.to.c === qc);
+                if (threats.length > 0) {
+                    saveSnapshot();
+                    await executeAbility(qr, qc, qr, qc, 'mahoraga');
+                    return true;
+                }
+            }
+
+            // Rook Fortify Defense (Execute to save Rook)
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    const p = board[r][c];
+                    if (!botInCheck && p && p.color === turn && p.type === 'r' && p.cd === 0 && p.disabled === 0 && !p.isMahoraga) {
+                        if (isSquareAttacked(board, r, c, turn === 'w' ? 'b' : 'w')) {
+                            saveSnapshot();
+                            await executeAbility(r, c, r, c, 'fortify');
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            // 2. OFFENSIVE ABILITY PREDICTIVE EVALUATION
+            // Determine evaluation depth based on bot difficulty
+            const depthMap = { easy: 1, medium: 2, hard: 3, master: 3, gojo: 3, sukuna: 3, levy: 3 };
+            const searchDepth = Math.max(1, (depthMap[botDifficulty] || 2) - 1);
+            // Levy evaluates ability lines with a time budget so his turn stays responsive
+            searchDeadline = (botDifficulty === 'easy' || botDifficulty === 'medium') ? 0 : Date.now() + 1200;
+            searchTimedOut = false;
+
+            const evaluateSim = (sim) => {
+                if (botDifficulty === 'easy') return evaluateBoard(sim, turn);
+                return minimax(sim, searchDepth, -Infinity, Infinity, false, turn);
+            };
+
+            // Calculate the score of the BEST standard move (Baseline)
+            let bestStandardScore = -Infinity;
+            const standardMoves = getLegalMoves(board, turn, true);
+            for (let m of standardMoves) {
+                const sim = cloneBoard(board);
+                applyMove(sim, m);
+                if (sim[m.to.r][m.to.c]?.type === 'p' && (m.to.r === 0 || m.to.r === 7)) {
+                    sim[m.to.r][m.to.c].type = 'q';
+                }
+                const score = evaluateSim(sim);
+                if (score > bestStandardScore) bestStandardScore = score;
+            }
+
+            let candidates = [];
+
+            // Domain Expansion Evaluation
+            if (!botInCheck && queen && isQueenAbilityReady(turn, 'shrine') && !queen.isMahoraga) {
+                let domainTargetsValue = 0;
+                let bestTargetVal = 0;
+                for (let r = Math.max(0, qr - 2); r <= Math.min(7, qr + 2); r++) {
+                    for (let c = Math.max(0, qc - 2); c <= Math.min(7, qc + 2); c++) {
+                        const p = board[r][c];
+                        if (isInDomainZone(r, c, { r: qr, c: qc }) && p && p.color !== turn && p.type !== 'k') {
+                            const val = AI_PIECE_VALUES[p.type] || 100;
+                            domainTargetsValue += val;
+                            if (val > bestTargetVal) bestTargetVal = val;
+                        }
+                    }
+                }
+                
+                // Cast Domain only if there is a high-value target (Knight+) OR significant total value (3+ Pawns) in the 5x5 zone
+                if (bestTargetVal >= 300 || domainTargetsValue >= 300) {
+                    candidates.push({
+                        execute: async () => { saveSnapshot(); await executeAbility(qr, qc, qr, qc, 'shrine'); },
+                        score: bestStandardScore + bestTargetVal + 3000 // Huge bonus to prioritize casting when targets are available
+                    });
+                }
+            }
+
+            // Hollow Purple Evaluation
+            if (queen && isQueenAbilityReady(turn, 'hollow') && !queen.isMahoraga) {
+                const canUseGojo = !botInCheck && !(botDifficulty === 'gojo' && moveHistory.length < 6);
+                const startR = turn === 'w' ? 7 : 0;
+                if (canUseGojo && (qr !== startR || qc !== 3)) {
+                    const dirs = [[-1,0], [1,0], [0,-1], [0,1]];
+                    for (let [dr, dc] of dirs) {
+                        const sim = cloneBoard(board);
+                        let currR = qr + dr, currC = qc + dc;
+                        let hitEnemy = false;
+                        while (currR >= 0 && currR <= 7 && currC >= 0 && currC <= 7) {
+                            if (sim[currR][currC] && sim[currR][currC].type !== 'k') {
+                                if (sim[currR][currC].color !== turn) hitEnemy = true;
+                                sim[currR][currC] = null;
+                            }
+                            currR += dr;
+                            currC += dc;
+                        }
+                        if (hitEnemy && !isKingInCheck(sim, turn)) {
+                            candidates.push({
+                                execute: async () => { saveSnapshot(); await executeAbility(qr, qc, qr + dr, qc + dc, 'hollow'); },
+                                score: evaluateSim(sim)
+                            });
+                        }
+                    }
+                }
+            }
+
+            // Generate predictions for Fire, Snipe, and Double Jump
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    const p = board[r][c];
+                    if (!p || p.color !== turn || p.cd > 0 || p.disabled > 0 || p.isMahoraga) continue;
+
+                    if (p.type === 'r') {
+                        const targets = getAbilityTargets(board, r, c, 'fire');
+                        for (let t of targets) {
+                            const sim = cloneBoard(board);
+                            sim[t.r][t.c] = null;
+                            candidates.push({
+                                execute: async () => { saveSnapshot(); await executeAbility(r, c, t.r, t.c, 'fire'); },
+                                score: evaluateSim(sim)
+                            });
+                        }
+                    } else if (p.type === 'b') {
+                        const targets = getAbilityTargets(board, r, c, 'snipe');
+                        for (let t of targets) {
+                            const sim = cloneBoard(board);
+                            sim[t.r][t.c] = { ...p };
+                            sim[r][c] = null;
+                            candidates.push({
+                                execute: async () => { saveSnapshot(); await executeAbility(r, c, t.r, t.c, 'snipe'); },
+                                score: evaluateSim(sim)
+                            });
+                        }
+                    } else if (p.type === 'n') {
+                        const targets = getAbilityTargets(board, r, c, 'doubleJump');
+                        for (let t of targets) {
+                            const sim1 = cloneBoard(board);
+                            sim1[t.r][t.c] = { ...p };
+                            sim1[r][c] = null;
+                            const secondJumps = getPieceMoves(sim1, t.r, t.c, true);
+                            for (let m of secondJumps) {
+                                if (m.type === 'capture') {
+                                    const sim2 = cloneBoard(sim1);
+                                    applyMove(sim2, m);
+                                    candidates.push({
+                                        execute: async () => { saveSnapshot(); await executeAbility(r, c, t.r, t.c, 'doubleJump'); },
+                                        score: evaluateSim(sim2)
+                                    });
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. DECISION EXECUTION
+            if (candidates.length > 0) {
+                candidates.sort((a, b) => b.score - a.score);
+                const bestCandidate = candidates[0];
+                
+                // Only use the ability if the resulting board state is objectively better (+50 centipawns) 
+                // than making a standard move. This prevents the AI from making bad positional sacrifices.
+                if (bestCandidate.score > bestStandardScore + 50) {
+                    await bestCandidate.execute();
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        async function executeMove(move, isSecondJump = false) {
+ if (!isSecondJump) saveSnapshot();
+            
+            const piece = board[move.from.r][move.from.c];
+            const target = board[move.to.r][move.to.c];
+
+            if (target || move.type === 'ep') {
+                playSound('capture');
+                const capPiece = target || board[move.from.r][move.to.c];
+                handleCapture(capPiece);
+            } else {
+                playSound('move');
+            }
+
+            applyMove(board, move);
+
+            if (piece.type === 'k') {
+                if (piece.color === 'w') { castlingRights.wK = false; castlingRights.wQ = false; }
+                else { castlingRights.bK = false; castlingRights.bQ = false; }
+            }
+            if (piece.type === 'r') {
+                if (move.from.r === 7 && move.from.c === 0) castlingRights.wQ = false;
+                if (move.from.r === 7 && move.from.c === 7) castlingRights.wK = false;
+                if (move.from.r === 0 && move.from.c === 0) castlingRights.bQ = false;
+                if (move.from.r === 0 && move.from.c === 7) castlingRights.bK = false;
+            }
+
+            if (piece.type === 'p' && Math.abs(move.from.r - move.to.r) === 2) {
+                enPassantTarget = { r: (move.from.r + move.to.r) / 2, c: move.from.c };
+            } else {
+                enPassantTarget = null;
+            }
+
+            lastMove = move;
+            recordMove(move);
+
+            if (piece.type === 'p' && (move.to.r === 0 || move.to.r === 7)) {
+                if (isBotTurn()) {
+                    board[move.to.r][move.to.c].type = 'q';
+                } else {
+                    isThinking = true;
+                    await promptPromotion(move.to.r, move.to.c, piece.color);
+                    isThinking = false;
+                }
+            }
+
+            selectedSquare = null;
+            legalMovesForSelected = [];
+            
+            await finalizeTurn();
+        }
+
+        function promptPromotion(r, c, color) {
+            return new Promise(resolve => {
+                const modal = document.getElementById('promotion-modal');
+                const card = document.getElementById('promotion-card');
+                const options = document.getElementById('promotion-options');
+                
+                // Flip the promotion modal for the top player if Auto-Flip is enabled
+                const physicalFlipped = isBoardRotated180();
+                const isTopPlayer = (color === 'b' && !physicalFlipped) || (color === 'w' && physicalFlipped);
+                card.classList.toggle('rotate-180', autoFlipPieces && isTopPlayer);
+
+                options.innerHTML = '';
+                
+                ['q', 'r', 'b', 'n'].forEach(type => {
+                    const btn = document.createElement('button');
+                    btn.className = 'w-16 h-16 hover:bg-[#312e2b] rounded-lg flex items-center justify-center transition border border-transparent hover:border-[#403d39]';
+                    btn.innerHTML = `<div class="piece-wrapper relative w-full h-full">${PIECE_SVGS[color][type]}</div>`;
+                    btn.onclick = () => {
+                        board[r][c].type = type;
+                        modal.classList.add('hidden');
+                        resolve();
+                    };
+                    options.appendChild(btn);
+                });
+                
+                modal.classList.remove('hidden');
+            });
+        }
+
+        function spawnDismantleSlash(r, c) {
+            const boardEl = document.getElementById('board');
+            const pos = getScreenPos(r, c);
+            const slash = document.createElement('div');
+            slash.className = 'dismantle-slash-fx';
+            slash.style.width = '70%';
+            slash.style.left = `${pos.x}%`;
+            slash.style.top = `${pos.y}%`;
+            slash.style.setProperty('--rot', `${Math.random() * 360}deg`);
+            boardEl.appendChild(slash);
+            setTimeout(() => slash.remove(), 550);
+        }
+
+        function spawnMahoragaSlash(r, c) {
+            const boardEl = document.getElementById('board');
+            const pos = getScreenPos(r, c);
+            const slash = document.createElement('div');
+            slash.className = 'mahoraga-slash-fx';
+            slash.style.width = '100%';
+            slash.style.left = `${pos.x}%`;
+            slash.style.top = `${pos.y}%`;
+            slash.style.setProperty('--rot', `0deg`);
+            boardEl.appendChild(slash);
+            setTimeout(() => slash.remove(), 400);
+        }
+
+        function isInDomainZone(r, c, domain) {
+ const dr = Math.abs(r - domain.r), dc = Math.abs(c - domain.c);
+ return dr <= 2 && dc <= 2 && !(dr === 2 && dc === 2);
+ }
+
+        function isDomainCorner(r, c, domain) {
+            return Math.abs(r - domain.r) === 2 && Math.abs(c - domain.c) === 2;
+        }
+
+        function isInsideDomain(r, c, domain) {
+ return isInDomainZone(r, c, domain);
+        }
+
+        function verifyActiveDomain() {
+            if (activeDomain) {
+                let found = null;
+                for (let rr = 0; rr < 8 && !found; rr++) {
+                    for (let cc = 0; cc < 8; cc++) {
+                        const pp = board[rr][cc];
+                        if (pp && pp.uid === activeDomain.uid) { found = { r: rr, c: cc }; break; }
+                    }
+                }
+                if (!found) activeDomain = null;
+                
+            }
+        }
+
+        function handleCapture(piece) {
+            if (!piece) return;
+            capturedPieces[piece.color].push(piece.type);
+            updateCapturedUI();
+        }
+
+        function updateCapturedUI() {
+            ['w', 'b'].forEach(color => {
+                const isTop = (userColor === 'w' && color === 'w') || (userColor === 'b' && color === 'b');
+                const containerId = isTop ? 'top-captured' : 'bottom-captured';
+                const el = document.getElementById(containerId);
+                if (el) {
+                    const sorted = capturedPieces[color].sort((a, b) => PIECE_VALUES[a] - PIECE_VALUES[b]);
+                    el.innerText = sorted.map(p => CAPTURED_UNICODE[color][p]).join('');
+                }
+            });
+            
+            let wScore = capturedPieces['w'].reduce((sum, p) => sum + (PIECE_VALUES[p] || 1), 0);
+            let bScore = capturedPieces['b'].reduce((sum, p) => sum + (PIECE_VALUES[p] || 1), 0);
+            
+            const diff = wScore - bScore; // wScore = value of White's lost pieces: diff > 0 means Black is ahead
+            const blackAdv = diff > 0 ? diff : 0;
+            const whiteAdv = diff < 0 ? -diff : 0;
+            const userAdv = userColor === 'w' ? whiteAdv : blackAdv;
+            const botAdvVal = userColor === 'w' ? blackAdv : whiteAdv;
+            const topAdv = document.getElementById('top-advantage');
+            const botAdv = document.getElementById('bottom-advantage');
+            if (topAdv) topAdv.innerText = botAdvVal > 0 ? `+${botAdvVal}` : '';
+            if (botAdv) botAdv.innerText = userAdv > 0 ? `+${userAdv}` : '';
+        }
+
+        function saveSnapshot() {
+            stateSnapshots.push({
+                board: cloneBoard(board),
+                turn,
+                castlingRights: { ...castlingRights },
+                enPassantTarget: enPassantTarget ? { ...enPassantTarget } : null,
+                capturedPieces: { w: [...capturedPieces.w], b: [...capturedPieces.b] },
+                activeDomain: activeDomain ? { ...activeDomain } : null,
+                domainActionUsed,
+                queenAbilityUsed: { ...queenAbilityUsed },
+                queenAbilityUsedByType: { w: { ...queenAbilityUsedByType.w }, b: { ...queenAbilityUsedByType.b } }
+            });
+        }
+
+        function undoMove() {
+            if (stateSnapshots.length === 0 || gameOver || isThinking) return;
+            let targetState = null;
+            if (isUsingBot()) {
+ if (stateSnapshots.length < 2) return;
+                stateSnapshots.pop();
+                targetState = stateSnapshots.pop();
+                moveHistory.pop();
+                moveHistory.pop();
+            } else {
+                targetState = stateSnapshots.pop();
+                moveHistory.pop();
+            }
+
+            board = targetState.board;
+            turn = targetState.turn;
+            castlingRights = targetState.castlingRights;
+            enPassantTarget = targetState.enPassantTarget;
+            capturedPieces = targetState.capturedPieces;
+            activeDomain = targetState.activeDomain;
+            domainActionUsed = targetState.domainActionUsed;
+            queenAbilityUsed = targetState.queenAbilityUsed;
+            queenAbilityUsedByType = targetState.queenAbilityUsedByType || { w: {}, b: {} };
+            
+            lastMove = null;
+            selectedSquare = null;
+            legalMovesForSelected = [];
+            activeAbilityMode = null;
+            abilityTargets = [];
+            doubleJumpState = null;
+
+            updateCapturedUI();
+            updateMoveHistoryUI();
+            renderBoard();
+            checkBotTurn();
+        }
+
+        function recordMove(move) {
+            let notation = '';
+            if (move.ability) {
+                notation = `[${move.ability.toUpperCase()}]`;
+            } else {
+                const piece = board[move.to.r][move.to.c];
+                const pieceStr = piece.type === 'p' ? '' : piece.type.toUpperCase();
+                const toStr = `${FILES[move.to.c]}${8 - move.to.r}`;
+                const capStr = (move.type === 'capture' || move.type === 'ep') ? 'x' : '';
+                
+                if (move.type === 'castle-k') notation = 'O-O';
+                else if (move.type === 'castle-q') notation = 'O-O-O';
+                else notation = `${pieceStr}${capStr}${toStr}`;
+                
+                if (isKingInCheck(board, turn === 'w' ? 'b' : 'w')) notation += '+';
+            }
+            
+            moveHistory.push({ notation, color: turn });
+            updateMoveHistoryUI();
+        }
+
+        function updateMoveHistoryUI() {
+            const tbody = document.getElementById('move-history-body');
+            tbody.innerHTML = '';
+            for (let i = 0; i < moveHistory.length; i += 2) {
+                const row = document.createElement('tr');
+                const num = document.createElement('td');
+                num.className = 'py-1.5 pl-4 text-gray-500 w-16';
+                num.innerText = Math.floor(i / 2) + 1 + '.';
+                
+                const wMove = document.createElement('td');
+                wMove.className = 'py-1.5 text-gray-200 font-medium';
+                wMove.innerText = moveHistory[i].notation;
+                
+                const bMove = document.createElement('td');
+                bMove.className = 'py-1.5 text-gray-200 font-medium';
+                bMove.innerText = moveHistory[i+1] ? moveHistory[i+1].notation : '';
+                
+                row.appendChild(num); row.appendChild(wMove); row.appendChild(bMove);
+                tbody.appendChild(row);
+            }
+            const container = document.getElementById('move-history-container');
+            container.scrollTop = container.scrollHeight;
+        }
+
+        // --- Mahoraga: executes any piece that threatens it (kings and allies included) and takes its square ---
+        function findThreatToMahoraga(mr, mc) {
+            const mah = board[mr][mc];
+            for (let ar = 0; ar < 8; ar++) {
+                for (let ac = 0; ac < 8; ac++) {
+                    const a = board[ar][ac];
+                    if (!a || a.isMahoraga || a.fortified > 0) continue;
+                    // Pretend Mahoraga is an enemy of this attacker so its attack lines can be checked
+                    const sim = cloneBoard(board);
+                    sim[mr][mc] = { ...mah, color: a.color === 'w' ? 'b' : 'w', isMahoraga: false, fortified: 0 };
+                    const moves = getPieceMoves(sim, ar, ac, false);
+                    if (moves.some(m => m.type === 'capture' && m.to.r === mr && m.to.c === mc)) return { r: ar, c: ac };
+                }
+            }
+            return null;
+        }
+
+        function mahoragaRespond(mr, mc) {
+            let pos = { r: mr, c: mc };
+            let acted = false;
+            while (true) {
+                const mah = board[pos.r][pos.c];
+                if (!mah || !mah.isMahoraga) break;
+                const t = findThreatToMahoraga(pos.r, pos.c);
+                if (!t) break;
+                const victim = board[t.r][t.c];
+                spawnMahoragaSlash(t.r, t.c);
+                playSound('capture');
+                handleCapture(victim);
+                board[t.r][t.c] = mah;          // Mahoraga moves onto the executed piece's square
+                board[pos.r][pos.c] = null;
+                acted = true;
+                break; // one execution per turn-end; no chaining
+            }
+            return acted;
+        }
+
+        // One rapid cut at a tile: random angle, random offset, with a brief white flash (cutscene only)
+        function spawnCut(r, c) {
+            const boardEl = document.getElementById('board');
+            const p = getScreenPos(r, c);
+            const cut = document.createElement('div');
+            cut.className = 'dismantle-slash-fx';
+            cut.style.width = (60 + Math.random() * 60) + '%';
+            cut.style.left = `${p.x + (Math.random() - 0.5) * 16}%`;
+            cut.style.top = `${p.y + (Math.random() - 0.5) * 16}%`;
+            cut.style.setProperty('--rot', `${Math.random() * 180}deg`);
+            cut.style.animation = 'dismantleSlash 0.3s ease-out forwards';
+            boardEl.appendChild(cut);
+            setTimeout(() => cut.remove(), 320);
+
+            const flash = document.createElement('div');
+            flash.className = 'cut-flash';
+            boardEl.appendChild(flash);
+            setTimeout(() => flash.remove(), 110);
+        }
+
+        // Mahoraga inside an enemy Malevolent Shrine: it is cut repeatedly while it walks slowly to the Queen, then executes her and the domain ends
+        async function runMahoragaShrineCutscene() {
+            if (!activeDomain || gameOver) return false;
+            const sleep = ms => new Promise(res => setTimeout(res, ms));
+            let mahPos = null;
+            for (let r = 0; r < 8 && !mahPos; r++) {
+                for (let c = 0; c < 8; c++) {
+                    const p = board[r][c];
+                    if (p && p.isMahoraga && p.color !== activeDomain.owner && isInsideDomain(r, c, activeDomain) && !isDomainCorner(r, c, activeDomain)) {
+                        mahPos = { r, c }; break;
+                    }
+                }
+            }
+            if (!mahPos) return false;
+
+            let qPos = null;
+            for (let r = 0; r < 8 && !qPos; r++) {
+                for (let c = 0; c < 8; c++) {
+                    const p = board[r][c];
+                    if (p && p.uid === activeDomain.uid && !p.isMahoraga) { qPos = { r, c }; break; }
+                }
+            }
+            if (!qPos) return false;
+
+            isThinking = true;
+            const boardEl = document.getElementById('board');
+            const mahColor = board[mahPos.r][mahPos.c].color;
+
+            [mahPos, qPos].forEach(pos => {
+                const w = document.querySelector(`[data-r="${pos.r}"][data-c="${pos.c}"] .piece-wrapper`);
+                if (w) w.style.opacity = '0';
+            });
+
+            const walker = document.createElement('div');
+            walker.className = 'absolute z-40 flex items-center justify-center';
+            walker.style.width = '12.5%';
+            walker.style.height = '12.5%';
+            walker.style.transform = 'translate(-50%, -50%)';
+            walker.style.transition = 'left 0.9s linear, top 0.9s linear';
+            walker.innerHTML = PIECE_SVGS[mahColor]['mahoraga'].replace('mahoraga-aura', '');
+            const place = (pos) => {
+                const p = getScreenPos(pos.r, pos.c);
+                walker.style.left = `${p.x}%`;
+                walker.style.top = `${p.y}%`;
+            };
+            place(mahPos);
+            boardEl.appendChild(walker);
+            playSound('check');
+
+            // Continuous cut stream: starts now, follows Mahoraga, stops just before he reaches the Queen
+            let stopCuts = false;
+            let cutPos = { ...mahPos };
+            const cutLoop = (async () => {
+                while (!stopCuts) {
+                    spawnCut(cutPos.r, cutPos.c);
+                    playSound('capture');
+                    boardEl.style.transform = `translate(${(Math.random() - 0.5) * 8}px, ${(Math.random() - 0.5) * 8}px)`;
+                    await sleep(110);
+                }
+                boardEl.style.transform = '';
+            })();
+
+            // Path to a tile adjacent to the Queen
+            const dist = (a, b) => Math.max(Math.abs(a.r - b.r), Math.abs(a.c - b.c));
+            const path = [];
+            let cur = { ...mahPos };
+            while (dist(cur, qPos) > 1 && path.length < 12) {
+                cur = { r: cur.r + Math.sign(qPos.r - cur.r), c: cur.c + Math.sign(qPos.c - cur.c) };
+                path.push(cur);
+            }
+            for (const tile of path) {
+                cutPos = tile;
+                place(tile);
+                await sleep(900);
+            }
+
+            // Final approach onto the Queen: cuts stop about 150ms before he arrives
+            place(qPos);
+            await sleep(750);
+            stopCuts = true;
+            await sleep(150);
+            await cutLoop;
+
+            // Execution
+            spawnCut(qPos.r, qPos.c);
+            playSound('gameover');
+            await sleep(450);
+            walker.remove();
+
+            handleCapture(board[qPos.r][qPos.c]);
+            board[qPos.r][qPos.c] = board[mahPos.r][mahPos.c];
+            board[mahPos.r][mahPos.c] = null;
+            // Mahoraga remains active after surviving the Shrine cutscene.
+            activeDomain = null;
+            renderBoard();
+            isThinking = false;
+            return true;
+        }
+
+        async function finalizeTurn() {
+            if (gameMode === 'illegal') {
+                await runMahoragaShrineCutscene();
+                let mahoragaActivated = false;
+            const mahoragaList = [];
+            for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) if (board[r][c] && board[r][c].isMahoraga) mahoragaList.push({ r, c });
+            for (const mp of mahoragaList) {
+                const mah = board[mp.r][mp.c];
+                if (!mah || !mah.isMahoraga) continue;
+                if (mah.cd > 0) mah.cd--;
+                if (mah.disabled > 0) mah.disabled--;
+                if (mahoragaRespond(mp.r, mp.c)) mahoragaActivated = true;
+            }
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    const p = board[r][c];
+                    if (p && p.isMahoraga) {
+                        // Handled above
+                    } else if (p && p.color === turn) {
+                            if (p.cd > 0) p.cd--;
+                            if (p.disabled > 0) p.disabled--;
+                            if (p.fortified > 0) p.fortified--;
+                        }
+                    }
+                }
+                if (mahoragaActivated) {
+                    renderBoard();
+                    await new Promise(r => setTimeout(r, 600)); 
+                }
+                
+                if (activeDomain) {
+                    if (activeDomain.owner === turn) {
+                        activeDomain.duration--;
+                        domainActionUsed = false;
+                        if (activeDomain.duration <= 0) {
+                            activeDomain = null;
+                        }
+                    }
+                }
+            }
+
+            turn = turn === 'w' ? 'b' : 'w';
+            
+            // 1. Render the board BEFORE checking for game over so the final checkmating move is visible
+            renderAbilityPanel(null);
+            renderBoard();
+
+            // 2. Add a brief cinematic pause so the user registers the final board state before the modal pops
+            await new Promise(r => setTimeout(r, 400));
+            
+            if (checkGameEnd()) return;
+
+            checkBotTurn();
+        }
+
+        function checkGameEnd() {
+            let kCount = { w: 0, b: 0 };
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    if (board[r][c] && board[r][c].type === 'k') kCount[board[r][c].color]++;
+                }
+            }
+            if (kCount.w === 0 || kCount.b === 0) {
+                endGame(kCount.w === 0 ? 'b' : 'w', 'King Captured!');
+                return true;
+            }
+
+            const moves = getLegalMoves(board, turn, true);
+            if (moves.length === 0) {
+                if (isKingInCheck(board, turn)) {
+                    endGame(turn === 'w' ? 'b' : 'w', 'Checkmate');
+                } else {
+                    endGame(null, 'Stalemate');
+                }
+                return true;
+            }
+            return false;
+        }
+
+        function endGame(winnerColor, reason) {
+            gameOver = true;
+            isThinking = false;
+            playSound('gameover');
+            
+            const modal = document.getElementById('game-over-modal');
+            const title = document.getElementById('game-over-title');
+            const msg = document.getElementById('game-over-message');
+            
+            if (winnerColor) {
+                title.innerText = `${winnerColor === 'w' ? 'White' : 'Black'} Wins!`;
+                title.className = `text-3xl font-bold mb-2 ${winnerColor === 'w' ? 'text-white' : 'text-gray-400'}`;
+            } else {
+                title.innerText = "Draw!";
+                title.className = "text-3xl font-bold mb-2 text-gray-300";
+            }
+            msg.innerText = reason;
+            
+            document.getElementById('status-text').innerText = 'Game Over';
+            modal.classList.remove('hidden');
+        }
+
+        // Pure material balance: no piece-square tables, no ability bonuses, no Mahoraga premium.
+        // Used as the hard safety ranking so abilities can never mask a lost piece.
+        function materialBalance(b, color) {
+            let score = 0;
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    const p = b[r][c];
+                    if (!p) continue;
+                    const val = AI_PIECE_VALUES[p.type] || 0;
+                    score += p.color === color ? val : -val;
+                }
+            }
+            return score;
+        }
+
+        function evaluateBoard(b, color) {
+            let score = 0;
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    const p = b[r][c];
+                    if (p) {
+                        let val = AI_PIECE_VALUES[p.type] || 0;
+                        if (p.isMahoraga) val += 600; // super-queen, NOT an eval-breaking constant
+                        if (p.disabled > 0) val -= 50;   // abilities locked out
+                        if (p.fortified > 0) val += 40;  // immune to capture/abilities
+                        let pstVal = PST[p.type] ? PST[p.type][p.color === 'w' ? r : 7-r][c] : 0;
+                        
+                        if (p.color === color) score += val + pstVal;
+                        else score -= (val + pstVal);
+                    }
+                }
+            }
+            return score;
+        }
+
+        // Queen ultimates already spent during this game, used so the search does not assume repeats.
+        function makeSearchUsage() {
+            const used = { w: {}, b: {} };
+            ['w', 'b'].forEach(color => {
+                const byType = queenAbilityUsedByType[color] || {};
+                Object.keys(byType).forEach(k => { if (byType[k]) used[color][k] = true; });
+                if (queenAbilityUsed[color] && queenAbilityChoice[color] !== 'all') {
+                    used[color] = { hollow: true, mahoraga: true, shrine: true };
+                }
+            });
+            return used;
+        }
+
+        function moveOrderScore(b, m) {
+            const piece = b[m.from.r][m.from.c];
+            const target = b[m.to.r][m.to.c];
+            let score = 0;
+            if (target) score += 10 * (AI_PIECE_VALUES[target.type] || 0) - (piece ? (AI_PIECE_VALUES[piece.type] || 0) : 0);
+            if (m.type === 'ep') score += 100;
+            if (m.type === 'castle-k' || m.type === 'castle-q') score += 60;
+            if (piece && PST[piece.type]) score += PST[piece.type][piece.color === 'w' ? m.to.r : 7 - m.to.r][m.to.c];
+            return score;
+        }
+
+        // Every board state the side to move can reach: standard legal moves PLUS all illegal-chess ability actions.
+        function getSearchChildren(b, color, used) {
+            used = used || makeSearchUsage();
+            const children = [];
+
+            for (const m of getLegalMoves(b, color, true)) {
+                const sim = cloneBoard(b);
+                applyMove(sim, m);
+                if (sim[m.to.r][m.to.c] && sim[m.to.r][m.to.c].type === 'p' && (m.to.r === 0 || m.to.r === 7)) {
+                    sim[m.to.r][m.to.c].type = 'q';
+                }
+                children.push({ board: sim, used, order: moveOrderScore(b, m) });
+            }
+
+            if (gameMode === 'illegal' && !searchIgnoreAbilities) {
+                for (const a of getAbilityActions(b, color, used)) {
+                    children.push({ board: a.board, used: a.used, order: a.order });
+                }
+            }
+
+            children.sort((x, y) => y.order - x.order);
+            return children;
+        }
+
+        // Simulate every ability the side to move could activate, so the search sees the opponent's powers too.
+        function getAbilityActions(b, color, used) {
+            used = used || makeSearchUsage();
+            const actions = [];
+            const usedNow = used[color] || {};
+            const baseEval = evaluateBoard(b, color);
+            const inCheck = isKingInCheck(b, color);
+
+            const withUsed = (ability) => {
+                const next = { w: { ...used.w }, b: { ...used.b } };
+                next[color] = { ...next[color], [ability]: true };
+                return next;
+            };
+
+            const addAction = (ability, sim, marksUltimate) => {
+                actions.push({
+                    ability,
+                    board: sim,
+                    order: evaluateBoard(sim, color) - baseEval + (marksUltimate ? 60 : 0),
+                    used: marksUltimate ? withUsed(ability) : used
+                });
+            };
+
+            const queenAbilities = getQueenAbilityList(color);
+
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    const p = b[r][c];
+                    if (!p || p.color !== color || p.isMahoraga || p.disabled > 0 || p.cd > 0) continue;
+
+                    if (p.type === 'q') {
+                        // Ultimates never move the Queen, so they cannot answer a check.
+                        for (const ability of queenAbilities) {
+                            if (usedNow[ability] || inCheck) continue;
+
+                            if (ability === 'hollow') {
+                                for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+                                    const sim = cloneBoard(b);
+                                    let hitEnemy = false;
+                                    let nr = r + dr, nc = c + dc;
+                                    while (nr >= 0 && nr <= 7 && nc >= 0 && nc <= 7) {
+                                        const t = sim[nr][nc];
+                                        if (t && t.type !== 'k') {
+                                            if (t.color !== color) hitEnemy = true;
+                                            sim[nr][nc] = null;
+                                        }
+                                        nr += dr; nc += dc;
+                                    }
+                                    if (hitEnemy) addAction('hollow', sim, true);
+                                }
+                            } else if (ability === 'mahoraga') {
+                                const sim = cloneBoard(b);
+                                const q = sim[r][c];
+                                q.isMahoraga = true;
+                                q.cd = 0;
+                                q.disabled = 0;
+                                addAction('mahoraga', sim, true);
+                            } else if (ability === 'shrine') {
+                                let bestT = null;
+                                for (let rr = Math.max(0, r - 2); rr <= Math.min(7, r + 2); rr++) {
+                                    for (let cc = Math.max(0, c - 2); cc <= Math.min(7, c + 2); cc++) {
+                                        const t = b[rr][cc];
+                                        if (!t || t.color === color || t.type === 'k' || t.fortified > 0) continue;
+                                        if (!isInDomainZone(rr, cc, { r, c }) || isDomainCorner(rr, cc, { r, c })) continue;
+                                        if (!bestT || (AI_PIECE_VALUES[t.type] || 0) > (AI_PIECE_VALUES[b[bestT.r][bestT.c].type] || 0)) {
+                                            bestT = { r: rr, c: cc };
+                                        }
+                                    }
+                                }
+                                if (bestT) {
+                                    const sim = cloneBoard(b);
+                                    sim[bestT.r][bestT.c] = null;
+                                    addAction('shrine', sim, true);
+                                }
+                            }
+                        }
+                    } else if (p.type === 'r') {
+                        for (const t of getAbilityTargets(b, r, c, 'fire')) {
+                            const sim = cloneBoard(b);
+                            sim[t.r][t.c] = null;
+                            sim[r][c].cd = 3; // abilities really do go on cooldown
+                            addAction('fire', sim, false);
+                        }
+                        if (!inCheck) {
+                            const simF = cloneBoard(b);
+                            simF[r][c].fortified = 2;
+                            simF[r][c].cd = 3;
+                            addAction('fortify', simF, false);
+                        }
+                    } else if (p.type === 'b') {
+                        for (const t of getAbilityTargets(b, r, c, 'snipe')) {
+                            const sim = cloneBoard(b);
+                            sim[t.r][t.c] = { ...p };
+                            sim[t.r][t.c].cd = 3;
+                            sim[r][c] = null;
+                            addAction('snipe', sim, false);
+                        }
+                    } else if (p.type === 'n') {
+                        // The pre-filter is skipped: the follow-up jump below is validated with check safety,
+                        // which also rules out illegal first jumps.
+                        for (const t of getAbilityTargets(b, r, c, 'doubleJump', false)) {
+                            const sim1 = cloneBoard(b);
+                            sim1[t.r][t.c] = { ...p };
+                            sim1[t.r][t.c].cd = 3;
+                            sim1[r][c] = null;
+                            for (const m2 of getPieceMoves(sim1, t.r, t.c, true)) {
+                                if (m2.type !== 'capture') continue;
+                                const sim2 = cloneBoard(sim1);
+                                applyMove(sim2, m2);
+                                sim2[m2.to.r][m2.to.c].cd = 3;
+                                addAction('doubleJump', sim2, false);
+                            }
+                        }
+                    } else if (p.type === 'p') {
+                        for (const t of getAbilityTargets(b, r, c, 'promoPush')) {
+                            const sim = cloneBoard(b);
+                            sim[t.r][t.c] = { ...p };
+                            sim[r][c] = null;
+                            if (t.r === 0 || t.r === 7) sim[t.r][t.c].type = 'q';
+                            sim[t.r][t.c].cd = 3;
+                            addAction('promoPush', sim, false);
+                        }
+                        // A freshly spawned pawn can never expose your own king, so the safety
+                        // simulation is skipped here - this is the hottest loop in the search.
+                        // While in check it is skipped entirely: a spawn must not be treated as a
+                        // legal answer to a check unless it actually blocks it.
+                        if (!inCheck) {
+                            for (const t of getAbilityTargets(b, r, c, 'reinforce', false)) {
+                                const sim = cloneBoard(b);
+                                sim[t.r][t.c] = { type: 'p', color, uid: 9000 + t.c, cd: 0, disabled: 0, fortified: 0 };
+                                sim[r][c].cd = 3;
+                                addAction('reinforce', sim, false);
+                            }
+                        }
+                    }
+                }
+            }
+
+            actions.sort((x, y) => y.order - x.order);
+            return actions.slice(0, 10);
+        }
+
+        function minimax(b, depth, alpha, beta, isMaximizing, botColor, used, evalFn) {
+            const leafEval = evalFn || evaluateBoard;
+            if (depth <= 0) return leafEval(b, botColor);
+
+            if (searchDeadline && !searchTimedOut && Date.now() > searchDeadline) searchTimedOut = true;
+            if (searchTimedOut) return leafEval(b, botColor);
+
+            const activeColor = isMaximizing ? botColor : (botColor === 'w' ? 'b' : 'w');
+            const children = getSearchChildren(b, activeColor, used);
+
+            if (children.length === 0) return isKingInCheck(b, activeColor) ? (isMaximizing ? -99999 : 99999) : 0;
+
+            if (isMaximizing) {
+                let maxEval = -Infinity;
+                for (const child of children) {
+                    const ev = minimax(child.board, depth - 1, alpha, beta, false, botColor, child.used, evalFn);
+                    maxEval = Math.max(maxEval, ev);
+                    alpha = Math.max(alpha, ev);
+                    if (beta <= alpha) break;
+                }
+                return maxEval;
+            } else {
+                let minEval = Infinity;
+                for (const child of children) {
+                    const ev = minimax(child.board, depth - 1, alpha, beta, true, botColor, child.used, evalFn);
+                    minEval = Math.min(minEval, ev);
+                    beta = Math.min(beta, ev);
+                    if (beta <= alpha) break;
+                }
+                return minEval;
+            }
+        }
+
+        // Initialize Default UI State on Load
+        window.onload = function () {
+            const versionEl = document.getElementById('patch-version');
+            if (versionEl) {
+                versionEl.textContent = GAME_VERSION;
+                versionEl.title = GAME_VERSION_NOTES;
+            }
+            setGameMode('bot');
+            updatePlayerProfiles();
+        };
+    </script>
+</body>
+</html>
