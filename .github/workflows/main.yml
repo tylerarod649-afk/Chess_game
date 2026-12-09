@@ -17,22 +17,30 @@ jobs:
         with:
           node-version: '20'
 
-      - name: Run checks
+      - name: Run static checks
         id: checks
         continue-on-error: true
         run: node ci/check.mjs
+
+      - name: Install test dependencies
+        run: npm install jsdom@25 --no-save --no-package-lock --no-audit --no-fund
+
+      - name: Run behaviour tests
+        id: tests
+        continue-on-error: true
+        run: node ci/chess-tests.mjs
 
       - name: Publish results
         if: always()
         run: |
           mkdir -p test-results
           {
-            echo "outcome: ${{ steps.checks.outcome }}"
+            echo "outcome: ${{ steps.checks.outcome }}, tests: ${{ steps.tests.outcome }}"
             echo "commit:  $GITHUB_SHA"
             echo "run:     $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
             echo "date:    $(date -u '+%Y-%m-%d %H:%M UTC')"
             echo
-            cat test-results/detail.txt 2>/dev/null || echo "check.mjs produced no detail output"
+            cat test-results/detail.txt 2>/dev/null || echo "no detail output produced"
           } > test-results/last-run.txt
 
       - name: Save results in the repo
@@ -44,6 +52,6 @@ jobs:
           git diff --staged --quiet || git commit -m 'ci: record check results [skip ci]'
           git push || { git pull --rebase --autostash && git push; }
 
-      - name: Mark the run as failed if checks failed
-        if: steps.checks.outcome == 'failure'
+      - name: Mark the run as failed if anything failed
+        if: steps.checks.outcome == 'failure' || steps.tests.outcome == 'failure'
         run: exit 1
